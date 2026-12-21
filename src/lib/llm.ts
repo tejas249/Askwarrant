@@ -83,7 +83,7 @@ export const PRESETS: Record<string, Preset> = {
   // Same key, smaller model: Groq's free tier caps requests per day per model, so this keeps a real
   // model answering after the 120b quota runs out. Disable with LLM_CHAIN or override with GROQ_FAST_MODEL.
   groq_fast:  { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", model: "openai/gpt-oss-20b" },
-  gemini:     { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", model: "gemini-2.5-flash" },
+  gemini:     { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", model: "gemini-3.8-flash" },
   openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", model: "meta-llama/llama-3.3-70b-instruct:free" },
   cerebras:   { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY", model: "llama-3.3-70b" },
   ollama:     { baseUrl: "http://localhost:11434/v1", keyEnv: null, model: "llama3.1:8b" },
@@ -220,8 +220,9 @@ function makeProvider(id: string): Llm | null {
   if (p.keyEnv && !key) return null;
   const up = id.toUpperCase();
   const model = process.env[`${up}_MODEL`] ?? p.model;
-  // Reasoning models spend max_tokens on hidden thinking first; keep it short so the answer isn't truncated.
-  const extra: Record<string, unknown> = /gpt-oss/.test(model) ? { reasoning_effort: "low" } : {};
+  // Reasoning models (gpt-oss, Gemini 3.x) spend max_tokens on hidden thinking first; keep it short so the
+  // answer isn't truncated. Both accept reasoning_effort on their OpenAI-compatible endpoints.
+  const extra: Record<string, unknown> = /gpt-oss|gemini-[3-9]/.test(model) ? { reasoning_effort: "low" } : {};
   return new OpenAICompatLlm(id, process.env[`${up}_BASE_URL`] ?? p.baseUrl, key, model, extra);
 }
 

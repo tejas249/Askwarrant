@@ -94,9 +94,14 @@ describe("configuration", () => {
     process.env.GEMINI_API_KEY = "g"; process.env.GROQ_API_KEY = "q";
     process.env.LLM_CHAIN = "gemini,groq,cerebras";           // cerebras has no key: skipped
     const names = (buildChain() as any).providers.map((p: Llm) => p.name);
-    expect(names).toEqual(["gemini:gemini-2.5-flash", "groq:openai/gpt-oss-120b", "mock-extractive"]);
+    expect(names).toEqual(["gemini:gemini-3.8-flash", "groq:openai/gpt-oss-120b", "mock-extractive"]);
+    // Default order: a Groq key brings both Groq models, then Gemini, then the mock.
+    delete process.env.LLM_CHAIN;
+    expect((buildChain() as any).providers.map((p: Llm) => p.name)).toEqual(
+      ["groq:openai/gpt-oss-120b", "groq_fast:openai/gpt-oss-20b", "gemini:gemini-3.8-flash", "mock-extractive"]);
     process.env.LLM_MOCK_FALLBACK = "0";
-    expect((buildChain() as any).providers.length).toBe(2);
+    expect((buildChain() as any).providers.length).toBe(3);   // the three real providers, no mock
+    delete process.env.LLM_MOCK_FALLBACK;
   });
   it("prices only Anthropic models", () => {
     expect(costUsd(1000, 1000, "groq:openai/gpt-oss-120b")).toBe(0);
