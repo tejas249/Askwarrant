@@ -30,6 +30,15 @@ npm run eval -- --llm=chain --delay=3000   # pace calls to stay under free-tier 
 
 The eval prints `served_by` and fails if any answers fell through to the mock, because those scores wouldn't be comparable. Free-tier limits and model ids change often; check each provider's current docs.
 
+## Sign in with Google or Microsoft
+
+Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and/or `MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET` and the buttons appear on `/login`. The redirect URI to register is `<your URL>/api/auth/oauth/<google|microsoft>/callback`.
+
+- **Companies are set up on first sign-in.** The first person from a Google Workspace domain (`hd`) or Microsoft Entra tenant (`tid`) creates the org and becomes its admin; everyone after them from the same domain/tenant joins it as a member. The provider proves the domain/tenant, so nobody can join a company they don't belong to. Google and Microsoft tenants map to separate orgs.
+- **Personal accounts** (Gmail, outlook.com) get a private workspace.
+- **Existing accounts** are linked by email only when the provider vouches for it (Google `email_verified`; Microsoft `xms_edov`, which needs the optional claim added in the app registration). Otherwise a clashing email is refused rather than linked, so a tenant admin can't take over an account by setting someone else's address.
+- Code: [`src/lib/oauth.ts`](src/lib/oauth.ts) (OIDC code flow with PKCE, state and nonce), [`src/lib/sso.ts`](src/lib/sso.ts) (who joins which org), tests in [`tests/sso.test.ts`](tests/sso.test.ts).
+
 ## Architecture
 
 ```mermaid

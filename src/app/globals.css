@@ -294,6 +294,10 @@ pre.chunk { white-space: pre-wrap; margin: 0; font-family: var(--font-sans), san
 .auth-box h1 { font-size: 28px; letter-spacing: -.035em; }
 .auth-box form { margin-top: 24px; }
 .auth-box form button.primary { width: 100%; margin-top: 18px; height: 42px; }
+.sso { display: grid; gap: 10px; margin-top: 24px; }
+.sso-btn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 42px; width: 100%; text-decoration: none; color: var(--ink); font-weight: 500; }
+.sso-or { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; font-size: 12.5px; color: var(--mute); }
+.sso-or::before, .sso-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .demo { margin-top: 26px; font-size: 12.5px; color: var(--mute); line-height: 1.6; }
 .demo-users { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .demo-users button { font-size: 12.5px; padding: 4px 11px; }

@@ -18,7 +18,7 @@ const FAQ = [
 export default async function Landing() {
   const user = await currentUser();
   const start = user ? "/ask" : "/login";
-  const startLabel = user ? "Open Askwarrant" : "Try the demo";
+  const startLabel = user ? "Open Askwarrant" : "Get started";
 
   return (
     <>
@@ -45,7 +45,7 @@ export default async function Landing() {
                   <Link href={start} className="btn primary lg">{startLabel} <ArrowRight size={15} /></Link>
                   <a href="#features" className="btn lg">How it works</a>
                 </div>
-                {!user && <p className="hero-note"><Check size={13} /> No sign-up <Check size={13} /> Demo accounts included <Check size={13} /> Runs locally</p>}
+                {!user && <p className="hero-note"><Check size={13} /> Sign in with Google or Microsoft <Check size={13} /> Your team set up automatically <Check size={13} /> Permission-aware by design</p>}
               </Reveal>
             </div>
             <Reveal className="hero-art-wrap" delay={0.15}><HeroFlow /></Reveal>

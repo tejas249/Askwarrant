@@ -17,6 +17,38 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- SSO-only users have no password. Guarded so boots don't take a table lock once it's done.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'users' AND column_name = 'password_hash' AND is_nullable = 'NO') THEN
+    ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+  END IF;
+END $$;
+-- false when the email came from a provider that doesn't vouch for it; such users are never
+-- matched by email, so they can't be taken over by, or squat on, someone else's address.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified boolean NOT NULL DEFAULT true;
+
+-- Google / Microsoft accounts linked to a user. Microsoft subjects are "tid:oid".
+CREATE TABLE IF NOT EXISTS user_identities (
+  provider   text NOT NULL CHECK (provider IN ('google','microsoft')),
+  subject    text NOT NULL,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email      text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS user_identities_user_idx ON user_identities(user_id);
+
+-- Which org a company's accounts join: Google Workspace domain (hd) or Microsoft tenant id (tid).
+-- The provider proves the tenant, so new sign-ins from it join this org automatically.
+CREATE TABLE IF NOT EXISTS org_sso (
+  provider   text NOT NULL CHECK (provider IN ('google','microsoft')),
+  tenant     text NOT NULL,
+  org_id     uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, tenant)
+);
+
 CREATE TABLE IF NOT EXISTS groups (
   id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,

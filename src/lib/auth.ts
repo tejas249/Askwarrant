@@ -8,7 +8,8 @@ export function hashPassword(pw: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   return `scrypt$${salt}$${crypto.scryptSync(pw, salt, 32).toString("hex")}`;
 }
-export function verifyPassword(pw: string, stored: string): boolean {
+export function verifyPassword(pw: string, stored: string | null): boolean {
+  if (!stored) return false; // SSO-only account
   const [alg, salt, hash] = stored.split("$");
   if (alg !== "scrypt" || !salt || !hash) return false;
   const a = Buffer.from(crypto.scryptSync(pw, salt, 32).toString("hex"));
@@ -19,21 +20,25 @@ export function verifyPassword(pw: string, stored: string): boolean {
 const b64 = (s: string) => Buffer.from(s).toString("base64url");
 const mac = (p: string) => crypto.createHmac("sha256", config.authSecret).update(p).digest("base64url");
 
-export function signSession(userId: string, ttlSec = 60 * 60 * 24 * 7): string {
-  const payload = b64(JSON.stringify({ uid: userId, exp: Math.floor(Date.now() / 1000) + ttlSec }));
+/** HMAC-signed, expiring token: `base64url(json).mac`. Used for sessions and OAuth state. */
+export function signToken(data: object, ttlSec: number): string {
+  const payload = b64(JSON.stringify({ ...data, exp: Math.floor(Date.now() / 1000) + ttlSec }));
   return `${payload}.${mac(payload)}`;
 }
-export function readSession(token: string | undefined): string | null {
+export function readToken<T>(token: string | undefined): T | null {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
   const expect = mac(payload);
   if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return exp > Date.now() / 1000 ? uid : null;
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return data.exp > Date.now() / 1000 ? data : null;
   } catch { return null; }
 }
+
+export const signSession = (userId: string, ttlSec = 60 * 60 * 24 * 7) => signToken({ uid: userId }, ttlSec);
+export const readSession = (token: string | undefined): string | null => readToken<{ uid: string }>(token)?.uid ?? null;
 
 export async function loadUser(db: Db, id: string): Promise<User | null> {
   const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1", [id])).rows[0];
