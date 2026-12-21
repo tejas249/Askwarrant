@@ -40,6 +40,10 @@ describe("OpenAI-compatible client", () => {
     vi.stubGlobal("fetch", vi.fn(async () => sse(["Frozen on Fridays 【1", "】."])));
     expect(text(await drain(new OpenAICompatLlm("groq", "https://x", "k", "m")))).toBe("Frozen on Fridays [1].");
   });
+  it("rewrites gpt-oss line-range citations split across chunks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse(["Built with Prisma【2", "†L1-", "L4】 and Go [3", "]. Arrays [x] stay."])));
+    expect(text(await drain(new OpenAICompatLlm("groq", "https://x", "k", "m")))).toBe("Built with Prisma[2] and Go [3]. Arrays [x] stay.");
+  });
   it("maps HTTP errors and empty bodies to LlmUnavailable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("rate limited", { status: 429 })));
     await expect(drain(new OpenAICompatLlm("groq", "https://x", "k", "m"))).rejects.toBeInstanceOf(LlmUnavailable);

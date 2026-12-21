@@ -55,10 +55,16 @@ class MockLlm implements Llm {
       }
     }
     scored.sort((a, b) => b.score - a.score);
-    const best = !supported ? [] : scored.filter((s) => s.score >= Math.max(0.3, (scored[0]?.score ?? 0) * 0.7)).slice(0, 2);
-    const text = best.length
-      ? best.map((b) => `${b.sentence.replace(/\s*\[\d+\]/g, "")} [${b.id}]`).join(" ")
-      : IDK_TEXT;
+    // Top matches, deduplicated (the same line often appears in overlapping chunks), up to 4.
+    const seen = new Set<string>();
+    const best = !supported ? [] : scored
+      .filter((s) => s.score >= Math.max(0.3, (scored[0]?.score ?? 0) * 0.6))
+      .filter((s) => { const k = s.sentence.toLowerCase().replace(/\W+/g, " ").trim(); if (seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0, 4);
+    const line = (b: { id: string; sentence: string }) => `${b.sentence.replace(/\s*\[\d+\]/g, "").replace(/\s+/g, " ")} [${b.id}]`;
+    const text = !best.length ? IDK_TEXT
+      : best.length === 1 ? line(best[0])
+      : `${line(best[0])}\n\n${best.slice(1).map((b) => `- ${line(b)}`).join("\n")}`;
     for (const word of text.split(/(?<= )/)) yield { type: "text", text: word };
     yield { type: "usage", inputTokens: estimateTokens(req.system + req.user), outputTokens: estimateTokens(text) };
   }
@@ -74,6 +80,9 @@ export const IDK_TEXT = "I don't know based on the documents you have access to.
 interface Preset { baseUrl: string; keyEnv: string | null; model: string }
 export const PRESETS: Record<string, Preset> = {
   groq:       { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", model: "openai/gpt-oss-120b" },
+  // Same key, smaller model: Groq's free tier caps requests per day per model, so this keeps a real
+  // model answering after the 120b quota runs out. Disable with LLM_CHAIN or override with GROQ_FAST_MODEL.
+  groq_fast:  { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", model: "openai/gpt-oss-20b" },
   gemini:     { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", model: "gemini-2.5-flash" },
   openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", model: "meta-llama/llama-3.3-70b-instruct:free" },
   cerebras:   { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY", model: "llama-3.3-70b" },
@@ -84,6 +93,10 @@ export const PRESETS: Record<string, Preset> = {
 export class LlmUnavailable extends Error {
   constructor(public provider: string, message: string) { super(`${provider}: ${message}`); }
 }
+
+/** 【2】, 【2†L1-L4】, [2†source] -> [2]. */
+export const normalizeCitations = (t: string) =>
+  t.replace(/【/g, "[").replace(/】/g, "]").replace(/\[(\d+)†[^\]]*\]/g, "[$1]");
 
 export class OpenAICompatLlm implements Llm {
   name: string;
@@ -119,7 +132,7 @@ export class OpenAICompatLlm implements Llm {
     }
     const dec = new TextDecoder();
     const reader = res.body.getReader();
-    let buf = "", out = "", usage: { p?: number; c?: number } = {};
+    let buf = "", out = "", pending = "", usage: { p?: number; c?: number } = {};
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -134,13 +147,19 @@ export class OpenAICompatLlm implements Llm {
         if (j.error) throw new LlmUnavailable(this.id, String(j.error.message ?? "stream error"));
         const text: string | undefined = j.choices?.[0]?.delta?.content;
         if (text) {
-          // Some models (gpt-oss) cite with full-width brackets 【1】; the UI and verifier expect [1].
-          const t = text.replace(/【/g, "[").replace(/】/g, "]");
-          out += t; yield { type: "text", text: t };
+          // gpt-oss cites in its own style (【2†L1-L4】); hold back an unclosed bracket until it closes so
+          // the citation can be rewritten to the [2] the UI and verifier expect.
+          pending += text;
+          const open = Math.max(pending.lastIndexOf("["), pending.lastIndexOf("【"));
+          const cut = open >= 0 && !/[\]】]/.test(pending.slice(open)) && pending.length - open < 40 ? open : pending.length;
+          const t = normalizeCitations(pending.slice(0, cut));
+          pending = pending.slice(cut);
+          if (t) { out += t; yield { type: "text", text: t }; }
         }
         if (j.usage) usage = { p: j.usage.prompt_tokens, c: j.usage.completion_tokens };
       }
     }
+    if (pending) { const t = normalizeCitations(pending); out += t; yield { type: "text", text: t }; }
     if (!out) throw new LlmUnavailable(this.id, "empty response");
     yield { type: "usage", inputTokens: usage.p ?? estimateTokens(req.system + req.user), outputTokens: usage.c ?? estimateTokens(out) };
   }
