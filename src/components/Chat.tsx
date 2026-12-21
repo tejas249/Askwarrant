@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { AnswerMarkdown } from "./AnswerMarkdown";
 import { motion } from "motion/react";
 import { ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
 
@@ -19,16 +20,36 @@ const SUGGESTIONS = [
 ];
 
 function Answer({ turn }: { turn: Turn }) {
-  const parts = turn.answer.split(/(\[\d+\])/g);
   return (
     <div className={"a" + (turn.refused ? " refused" : "")}>
-      {parts.map((p, i) => {
-        const m = /^\[(\d+)\]$/.exec(p);
-        const src = m && turn.sources.find((s) => s.n === Number(m[1]));
-        return src
-          ? <a key={i} className="cite" href={`/sources/${src.chunkId}`} target="_blank" title={`${src.docTitle}${src.heading ? " › " + src.heading : ""}`}>{m![1]}</a>
-          : <span key={i}>{p}</span>;
-      })}
+      <AnswerMarkdown text={turn.answer} sources={turn.sources} />
+      {!turn.done && turn.answer && <span className="caret" aria-hidden="true" />}
+    </div>
+  );
+}
+
+/** Cited sources first; the rest of what retrieval returned folds away. */
+function Sources({ turn }: { turn: Turn }) {
+  const [open, setOpen] = useState(false);
+  const cited = new Set([...turn.answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
+  const used = turn.sources.filter((s) => cited.has(s.n));
+  const rest = turn.sources.filter((s) => !cited.has(s.n));
+  const shown = used.length ? (open ? [...used, ...rest] : used) : turn.sources;
+  return (
+    <div className="sources-wrap">
+      <div className="sources-h">Sources</div>
+      <ol className="sources">
+        {shown.map((s) => (
+          <li key={s.chunkId}>
+            <a href={`/sources/${s.chunkId}`} target="_blank" className={cited.has(s.n) ? "" : "dim"}>
+              <span className="n">{s.n}</span><span className="t">{s.docTitle}</span>{s.heading && <span className="h">{s.heading}</span>}
+            </a>
+          </li>
+        ))}
+        {used.length > 0 && rest.length > 0 && (
+          <li><button type="button" className="more" onClick={() => setOpen((o) => !o)}>{open ? "Show less" : `+${rest.length} more retrieved`}</button></li>
+        )}
+      </ol>
     </div>
   );
 }
@@ -105,15 +126,7 @@ export function Chat({ docCount, firstName }: { docCount: number; firstName: str
                 {t.done && t.refused && <div className="refused-note"><CircleHelp size={13} /> Not covered by your documents</div>}
                 {t.error ? <p className="err" style={{ margin: 0, display: "flex", gap: 6, alignItems: "center" }}><TriangleAlert size={15} /> {t.error}</p> : <Answer turn={t} />}
                 {!t.done && !t.answer && <span className="thinking"><span className="shimmer">Searching your documents…</span></span>}
-                {t.done && !t.refused && t.sources.length > 0 && (
-                  <ol className="sources">
-                    {t.sources.map((s) => (
-                      <li key={s.chunkId}>
-                        <a href={`/sources/${s.chunkId}`} target="_blank"><span className="n">{s.n}</span>{s.docTitle}{s.heading ? ` › ${s.heading}` : ""}</a>
-                      </li>
-                    ))}
-                  </ol>
-                )}
+                {t.done && !t.refused && t.sources.length > 0 && <Sources turn={t} />}
                 {t.done && !t.error && (
                   <div className="meta">
                     {t.verification && (

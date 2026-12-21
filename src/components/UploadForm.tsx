@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, CloudUpload, Lock, TriangleAlert, Users } from "@/components/icons";
 
 export function UploadForm({ groups }: { groups: { id: string; name: string }[] }) {
@@ -7,6 +7,8 @@ export function UploadForm({ groups }: { groups: { id: string; name: string }[] 
   const [busy, setBusy] = useState(false);
   const [visibility, setVisibility] = useState("private");
   const [fileName, setFileName] = useState("");
+  const [drag, setDrag] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <form className="card" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setMsg(null);
@@ -14,16 +16,24 @@ export function UploadForm({ groups }: { groups: { id: string; name: string }[] 
       const j = await res.json().catch(() => ({}));
       setBusy(false);
       if (!res.ok) return setMsg({ ok: false, text: j.error ?? "Upload failed" });
-      setMsg({ ok: true, text: `${j.status}: v${j.version}, ${j.chunkCount} chunks` });
+      setMsg({ ok: true, text: `${j.status === "created" ? "Added" : j.status === "unchanged" ? "Unchanged" : "Updated"} · v${j.version} · ${j.chunkCount} passages` });
       setTimeout(() => location.reload(), 700);
     }}>
-      <label className="dropzone" htmlFor="file">
+      <label className={"dropzone" + (drag ? " over" : "")} htmlFor="file"
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => {
+          e.preventDefault(); setDrag(false);
+          const f = e.dataTransfer.files?.[0];
+          if (!f || !fileRef.current) return;
+          const dt = new DataTransfer(); dt.items.add(f); fileRef.current.files = dt.files; setFileName(f.name);
+        }}>
         <span className="ic"><CloudUpload size={20} /></span>
         <span>
-          {fileName ? <b style={{ fontWeight: 500 }}>{fileName}</b> : <><b style={{ fontWeight: 500 }}>Choose a file</b> to upload</>}
+          {fileName ? <b style={{ fontWeight: 500 }}>{fileName}</b> : <><b style={{ fontWeight: 500 }}>Drop a file here</b> or click to browse</>}
           <small>PDF, Markdown or text · 10 MB max</small>
         </span>
-        <input id="file" name="file" type="file" accept=".pdf,.md,.markdown,.txt" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")} />
+        <input ref={fileRef} id="file" name="file" type="file" accept=".pdf,.md,.markdown,.txt" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")} />
       </label>
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ minWidth: 220 }}>
