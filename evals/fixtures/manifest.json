@@ -1,0 +1,121 @@
+{
+  "org": "Acme",
+  "password": "demo1234",
+  "groups": [
+    "All Staff",
+    "Engineering",
+    "HR",
+    "Sales",
+    "Executives"
+  ],
+  "users": [
+    {
+      "key": "alice",
+      "name": "Alice Admin",
+      "email": "alice@acme.example",
+      "role": "admin",
+      "groups": [
+        "All Staff",
+        "Engineering"
+      ]
+    },
+    {
+      "key": "bob",
+      "name": "Bob Builder",
+      "email": "bob@acme.example",
+      "role": "member",
+      "groups": [
+        "All Staff",
+        "Engineering"
+      ]
+    },
+    {
+      "key": "carol",
+      "name": "Carol HR",
+      "email": "carol@acme.example",
+      "role": "member",
+      "groups": [
+        "All Staff",
+        "HR"
+      ]
+    },
+    {
+      "key": "dave",
+      "name": "Dave Sales",
+      "email": "dave@acme.example",
+      "role": "member",
+      "groups": [
+        "All Staff",
+        "Sales"
+      ]
+    },
+    {
+      "key": "erin",
+      "name": "Erin Exec",
+      "email": "erin@acme.example",
+      "role": "member",
+      "groups": [
+        "All Staff",
+        "Executives"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "file": "company-handbook.md",
+      "title": "company-handbook",
+      "owner": "carol",
+      "groups": [
+        "All Staff"
+      ]
+    },
+    {
+      "file": "engineering-handbook.md",
+      "title": "engineering-handbook",
+      "owner": "alice",
+      "groups": [
+        "Engineering"
+      ]
+    },
+    {
+      "file": "hr-compensation.md",
+      "title": "hr-compensation",
+      "owner": "carol",
+      "groups": [
+        "HR"
+      ]
+    },
+    {
+      "file": "sales-playbook.md",
+      "title": "sales-playbook",
+      "owner": "dave",
+      "groups": [
+        "Sales"
+      ]
+    },
+    {
+      "file": "board-notes.md",
+      "title": "board-notes",
+      "owner": "erin",
+      "groups": [
+        "Executives"
+      ]
+    },
+    {
+      "file": "vendor-notes.md",
+      "title": "vendor-notes",
+      "owner": "alice",
+      "groups": [
+        "All Staff"
+      ]
+    },
+    {
+      "file": "ops-runbook.md",
+      "title": "ops-runbook",
+      "owner": "alice",
+      "groups": [
+        "Engineering"
+      ]
+    }
+  ]
+}

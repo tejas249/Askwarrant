@@ -1,0 +1,47 @@
+import crypto from "node:crypto";
+import type { Db } from "./db";
+import { config } from "./config";
+
+export interface User { id: string; orgId: string; email: string; name: string; role: "admin" | "member" }
+
+export function hashPassword(pw: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return `scrypt$${salt}$${crypto.scryptSync(pw, salt, 32).toString("hex")}`;
+}
+export function verifyPassword(pw: string, stored: string): boolean {
+  const [alg, salt, hash] = stored.split("$");
+  if (alg !== "scrypt" || !salt || !hash) return false;
+  const a = Buffer.from(crypto.scryptSync(pw, salt, 32).toString("hex"));
+  const b = Buffer.from(hash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const b64 = (s: string) => Buffer.from(s).toString("base64url");
+const mac = (p: string) => crypto.createHmac("sha256", config.authSecret).update(p).digest("base64url");
+
+export function signSession(userId: string, ttlSec = 60 * 60 * 24 * 7): string {
+  const payload = b64(JSON.stringify({ uid: userId, exp: Math.floor(Date.now() / 1000) + ttlSec }));
+  return `${payload}.${mac(payload)}`;
+}
+export function readSession(token: string | undefined): string | null {
+  if (!token) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expect = mac(payload);
+  if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
+  try {
+    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return exp > Date.now() / 1000 ? uid : null;
+  } catch { return null; }
+}
+
+export async function loadUser(db: Db, id: string): Promise<User | null> {
+  const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1", [id])).rows[0];
+  return r ? { id: r.id, orgId: r.org_id, email: r.email, name: r.name, role: r.role } : null;
+}
+
+export async function login(db: Db, email: string, password: string): Promise<User | null> {
+  const r = (await db.query("SELECT id, password_hash FROM users WHERE lower(email)=lower($1)", [email])).rows[0];
+  if (!r || !verifyPassword(password, r.password_hash)) return null;
+  return loadUser(db, r.id);
+}

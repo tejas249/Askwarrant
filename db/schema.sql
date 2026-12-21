@@ -1,0 +1,106 @@
+-- Askwarrant schema. Idempotent: safe to run on every boot.
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS orgs (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id        uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  email         text NOT NULL UNIQUE,
+  name          text NOT NULL,
+  password_hash text NOT NULL,
+  role          text NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS groups (
+  id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  name   text NOT NULL,
+  UNIQUE (org_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  user_id  uuid NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  PRIMARY KEY (group_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id       uuid NOT NULL REFERENCES orgs(id)  ON DELETE CASCADE,
+  owner_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title        text NOT NULL,
+  source_type  text NOT NULL CHECK (source_type IN ('markdown','pdf','text')),
+  version      int  NOT NULL DEFAULT 1,
+  content_hash text NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (org_id, title)
+);
+
+-- A doc is readable by its owner, and by anyone named in doc_acl (directly or via a group).
+CREATE TABLE IF NOT EXISTS doc_acl (
+  id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  doc_id   uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  user_id  uuid REFERENCES users(id)  ON DELETE CASCADE,
+  group_id uuid REFERENCES groups(id) ON DELETE CASCADE,
+  CHECK ((user_id IS NOT NULL)::int + (group_id IS NOT NULL)::int = 1)
+);
+CREATE INDEX IF NOT EXISTS doc_acl_doc_idx   ON doc_acl(doc_id);
+CREATE INDEX IF NOT EXISTS doc_acl_user_idx  ON doc_acl(user_id);
+CREATE INDEX IF NOT EXISTS doc_acl_group_idx ON doc_acl(group_id);
+
+-- 384 dims: matches the local embedder, and OpenAI text-embedding-3-* via the `dimensions` param.
+CREATE TABLE IF NOT EXISTS chunks (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id      uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  doc_id      uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  doc_version int  NOT NULL,
+  ord         int  NOT NULL,
+  heading     text,
+  content     text NOT NULL,
+  embedding   vector(384) NOT NULL,
+  tsv         tsvector GENERATED ALWAYS AS (
+                to_tsvector('english', coalesce(heading,'') || ' ' || content)
+              ) STORED
+);
+CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks(doc_id);
+CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin(tsv);
+-- NOTE: no ANN (HNSW/IVF) index on purpose. Retrieval always filters by ACL *first* and
+-- scans only readable chunks exactly, so a permission filter can never starve top-k.
+-- See README "What failed" before adding one.
+
+CREATE TABLE IF NOT EXISTS messages (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id        uuid NOT NULL REFERENCES orgs(id)  ON DELETE CASCADE,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question      text NOT NULL,
+  answer        text NOT NULL,
+  citations     jsonb NOT NULL DEFAULT '[]',
+  refused       boolean NOT NULL DEFAULT false,
+  verification  jsonb,
+  trace_id      text NOT NULL,
+  model         text,
+  latency_ms    int,
+  retrieval_ms  int,
+  tokens_in     int NOT NULL DEFAULT 0,
+  tokens_out    int NOT NULL DEFAULT 0,
+  cost_usd      double precision NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS messages_org_created_idx ON messages(org_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  message_id uuid NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id    uuid NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
+  value      smallint NOT NULL CHECK (value IN (-1, 1)),
+  comment    text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (message_id, user_id)
+);

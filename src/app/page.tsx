@@ -1,0 +1,139 @@
+import Link from "next/link";
+import { ArrowRight, Check, Plus, ShieldCheck } from "@/components/icons";
+import { currentUser } from "@/lib/session";
+import { Logo } from "@/components/Logo";
+import { AccessDemo, EvalDemo, HeroDemo, LandingNav, RefuseDemo, Reveal } from "@/components/landing/Motion";
+import { HeroFlow, Rotator } from "@/components/landing/HeroArt";
+import { BentoGrid } from "@/components/landing/Bento";
+
+export const dynamic = "force-dynamic";
+
+const FAQ = [
+  ["Can admins read every document?", "No. Admins see usage and cost dashboards, but get no implicit read access to other groups' documents. Everyone is held to the same access check."],
+  ["Which models does it use?", "Anthropic by default, with optional free-tier providers (Groq, Gemini, OpenRouter, Cerebras or a local Ollama model) in a fallback chain. An offline answerer runs when no keys are set."],
+  ["What happens when the answer isn't in my documents?", "It says so. A support gate checks the retrieved passages cover the question before the model is called, and a verifier flags any uncited claim."],
+  ["Where is my data stored?", "In your own Postgres with pgvector, or an embedded Postgres for local use. Only the prompt goes to the model provider you configure."],
+];
+
+export default async function Landing() {
+  const user = await currentUser();
+  const start = user ? "/ask" : "/login";
+  const startLabel = user ? "Open Askwarrant" : "Try the demo";
+
+  return (
+    <>
+      <LandingNav signedIn={!!user} />
+
+      <section className="hero" id="product">
+        <div className="hero-bg" aria-hidden="true">
+          <svg width="100%" height="100%"><defs><pattern id="hero-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.1" fill="#d9d9d6" /></pattern></defs><rect width="100%" height="100%" fill="url(#hero-dots)" /></svg>
+        </div>
+        <div className="container">
+          <div className="hero-grid">
+            <div className="hero-text">
+              <Reveal>
+                <span className="hero-pill"><ShieldCheck size={14} /> Permission-aware answers, with sources</span>
+              </Reveal>
+              <Reveal delay={0.06}>
+                <h1><span className="nowrap">Ask your <Rotator words={["handbook", "runbook", "policies", "contracts", "wiki"]} /></span><br /><span className="dim">and get answers you can check.</span></h1>
+              </Reveal>
+              <Reveal delay={0.12}>
+                <p className="lede">Askwarrant answers from the files each person is allowed to read, cites every claim, and says &ldquo;I don&apos;t know&rdquo; instead of guessing.</p>
+              </Reveal>
+              <Reveal delay={0.18}>
+                <div className="actions">
+                  <Link href={start} className="btn primary lg">{startLabel} <ArrowRight size={15} /></Link>
+                  <a href="#features" className="btn lg">How it works</a>
+                </div>
+                {!user && <p className="hero-note"><Check size={13} /> No sign-up <Check size={13} /> Demo accounts included <Check size={13} /> Runs locally</p>}
+              </Reveal>
+            </div>
+            <Reveal className="hero-art-wrap" delay={0.15}><HeroFlow /></Reveal>
+          </div>
+          <Reveal className="hero-panel" delay={0.1}>
+            <div className="panel hero-p"><HeroDemo /></div>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="section" id="features">
+        <div className="container">
+          <Reveal className="section-intro">
+            <h2>Built for answers you can defend.</h2>
+            <p>Most document chatbots guess. Askwarrant shows its work and respects your access rules.</p>
+          </Reveal>
+
+          <div className="split">
+            <Reveal className="split-text">
+              <h3>Only what you&apos;re allowed to read.</h3>
+              <p>Access rules are applied inside the search query, before anything is ranked. A document you can&apos;t open never reaches the model.</p>
+              <ul>
+                <li><Check size={16} /> Share with yourself or specific groups</li>
+                <li><Check size={16} /> Admins get no back-door access</li>
+                <li><Check size={16} /> Changes apply on the next question</li>
+              </ul>
+            </Reveal>
+            <Reveal delay={0.1}><div className="panel"><AccessDemo /></div></Reveal>
+          </div>
+
+          <div className="split flip">
+            <Reveal className="split-text">
+              <h3>Says &ldquo;I don&apos;t know&rdquo; when it should.</h3>
+              <p>If the passages you can read don&apos;t cover the question, Askwarrant stops before calling the model. No confident-sounding guesses.</p>
+              <Link href={start} className="btn">Try asking something off-limits <ArrowRight size={15} /></Link>
+            </Reveal>
+            <Reveal delay={0.1}><div className="panel"><RefuseDemo /></div></Reveal>
+          </div>
+
+          <div className="split">
+            <Reveal className="split-text">
+              <h3>Every change is measured.</h3>
+              <p>An 85-question test set runs in CI. A prompt or retrieval change that lowers accuracy, or lets a restricted passage through, fails the build.</p>
+              <ul>
+                <li><Check size={16} /> Retrieval, answers, refusals and citations scored</li>
+                <li><Check size={16} /> Regressions over 3 points fail</li>
+              </ul>
+            </Reveal>
+            <Reveal delay={0.1}><div className="panel"><EvalDemo /></div></Reveal>
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="platform">
+        <div className="container">
+          <Reveal className="section-intro">
+            <h2>Everything underneath, done properly.</h2>
+            <p>The parts you don&apos;t see are what make the answers trustworthy.</p>
+          </Reveal>
+          <BentoGrid />
+        </div>
+      </section>
+
+      <section className="section" id="faq">
+        <div className="container faq-wrap">
+          <Reveal className="section-intro"><h2>Questions</h2><p>Anything else? It&apos;s all in the README.</p></Reveal>
+          <Reveal className="faq">
+            {FAQ.map(([q, a]) => <details key={q}><summary>{q} <Plus size={18} /></summary><p>{a}</p></details>)}
+          </Reveal>
+        </div>
+      </section>
+
+      <div className="container">
+        <Reveal className="panel cta-panel">
+          <h2>See it answer differently for different people.</h2>
+          <p>Sign in as Bob, then as Carol, and ask the same question.</p>
+          <div className="actions"><Link href={start} className="btn primary lg">{startLabel}</Link></div>
+        </Reveal>
+      </div>
+
+      <footer className="footer">
+        <div className="container">
+          <div><Logo /><p>Cited, permission-aware answers from your company&apos;s documents.</p></div>
+          <div><h4>Product</h4><ul><li><a href="#product">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#faq">FAQ</a></li></ul></div>
+          <div><h4>App</h4><ul><li><Link href="/ask">Ask</Link></li><li><Link href="/documents">Documents</Link></li><li><Link href="/login">Sign in</Link></li></ul></div>
+          <div className="legal"><span>© {new Date().getFullYear()} Askwarrant</span></div>
+        </div>
+      </footer>
+    </>
+  );
+}

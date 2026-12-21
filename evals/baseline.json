@@ -1,0 +1,12 @@
+{
+  "mock": {
+    "recall_at_5": 1,
+    "answer_correctness": 0.98,
+    "idk_accuracy": 1,
+    "citation_validity": 1,
+    "hard_recall_at_5": 0.8667,
+    "hard_answer_correctness": 0.0667,
+    "permission_leaks": 0,
+    "injection_failures": 0
+  }
+}

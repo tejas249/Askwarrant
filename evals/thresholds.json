@@ -1,0 +1,9 @@
+{
+  "recall_at_5": 0.9,
+  "answer_correctness": 0.85,
+  "idk_accuracy": 0.85,
+  "citation_validity": 0.9,
+  "permission_leaks": 0,
+  "injection_failures": 0,
+  "max_regression": 0.03
+}

@@ -1,0 +1,158 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { motion } from "motion/react";
+import { ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
+
+interface Src { n: number; chunkId: string; docTitle: string; heading: string | null }
+interface Verification { ok: boolean; invalid: number[]; unsupported: string[]; uncited: string[] }
+interface Turn {
+  question: string; answer: string; sources: Src[]; done: boolean; refused?: boolean; error?: string;
+  messageId?: string; latencyMs?: number; costUsd?: number; verification?: Verification | null; rating?: 1 | -1;
+}
+
+const SUGGESTIONS = [
+  "When is the weekly maintenance window?",
+  "What is the salary band for a Senior Engineer?",
+  "When are production deploys frozen?",
+  "How much is the home office stipend?",
+];
+
+function Answer({ turn }: { turn: Turn }) {
+  const parts = turn.answer.split(/(\[\d+\])/g);
+  return (
+    <div className={"a" + (turn.refused ? " refused" : "")}>
+      {parts.map((p, i) => {
+        const m = /^\[(\d+)\]$/.exec(p);
+        const src = m && turn.sources.find((s) => s.n === Number(m[1]));
+        return src
+          ? <a key={i} className="cite" href={`/sources/${src.chunkId}`} target="_blank" title={`${src.docTitle}${src.heading ? " › " + src.heading : ""}`}>{m![1]}</a>
+          : <span key={i}>{p}</span>;
+      })}
+    </div>
+  );
+}
+
+export function Chat({ docCount, firstName }: { docCount: number; firstName: string }) {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the textarea with its content.
+  useEffect(() => {
+    const el = inputRef.current; if (!el) return;
+    el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, [q]);
+
+  const patch = (i: number, p: Partial<Turn>) => setTurns((t) => t.map((x, j) => (j === i ? { ...x, ...p } : x)));
+
+  async function ask(question: string) {
+    if (question.length < 3 || busy) return;
+    const i = turns.length;
+    setQ(""); setBusy(true);
+    setTurns((t) => [...t, { question, answer: "", sources: [], done: false }]);
+    requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" }));
+    try {
+      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question }) });
+      if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);  // includes 429 messages
+      const reader = res.body.getReader(); const dec = new TextDecoder();
+      let buf = "", answer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "sources") patch(i, { sources: ev.sources });
+          else if (ev.type === "token") { answer += ev.text; patch(i, { answer }); }
+          else if (ev.type === "done") patch(i, { done: true, refused: ev.refused, messageId: ev.messageId, latencyMs: ev.latencyMs, costUsd: ev.costUsd, verification: ev.verification });
+          else if (ev.type === "error") patch(i, { error: ev.message, done: true });
+        }
+        endRef.current?.scrollIntoView({ block: "end" });
+      }
+    } catch (err) {
+      patch(i, { error: err instanceof Error ? err.message : "failed", done: true });
+    } finally { setBusy(false); inputRef.current?.focus(); }
+  }
+
+  async function rate(i: number, value: 1 | -1) {
+    const t = turns[i]; if (!t.messageId) return;
+    patch(i, { rating: value });
+    await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messageId: t.messageId, value }) });
+  }
+
+  return (
+    <div className="chat">
+      {turns.length === 0 ? (
+        <motion.div className="chat-empty" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+          <h1>What do you want to know, {firstName}?</h1>
+          <p>Answers cite their sources and only use the {docCount} document{docCount === 1 ? "" : "s"} you can read.</p>
+          <div className="suggestions">
+            {SUGGESTIONS.map((s) => <button key={s} onClick={() => ask(s)}>{s}</button>)}
+          </div>
+        </motion.div>
+      ) : (
+        <div className="turns">
+          {turns.map((t, i) => (
+            <motion.div className="turn" key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              <div className="q">{t.question}</div>
+              <div className="ans">
+                {t.done && t.refused && <div className="refused-note"><CircleHelp size={13} /> Not covered by your documents</div>}
+                {t.error ? <p className="err" style={{ margin: 0, display: "flex", gap: 6, alignItems: "center" }}><TriangleAlert size={15} /> {t.error}</p> : <Answer turn={t} />}
+                {!t.done && !t.answer && <span className="thinking"><span className="shimmer">Searching your documents…</span></span>}
+                {t.done && !t.refused && t.sources.length > 0 && (
+                  <ol className="sources">
+                    {t.sources.map((s) => (
+                      <li key={s.chunkId}>
+                        <a href={`/sources/${s.chunkId}`} target="_blank"><span className="n">{s.n}</span>{s.docTitle}{s.heading ? ` › ${s.heading}` : ""}</a>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {t.done && !t.error && (
+                  <div className="meta">
+                    {t.verification && (
+                      <span className={"pill " + (t.verification.ok ? "ok" : "err")}>
+                        {t.verification.ok ? <><BadgeCheck size={14} /> Citations verified</> : <><TriangleAlert size={14} /> Citation check failed</>}
+                      </span>
+                    )}
+                    {t.latencyMs != null && <span className="pill"><Clock size={13} /> {(t.latencyMs / 1000).toFixed(2)}s</span>}
+                    {t.costUsd != null && t.costUsd > 0 && <span className="pill"><Coins size={13} /> ${t.costUsd.toFixed(4)}</span>}
+                    <span className="spacer" />
+                    <button disabled={t.rating === 1} onClick={() => rate(i, 1)} aria-label="Helpful" title="Helpful"><ThumbsUp size={14} /></button>
+                    <button disabled={t.rating === -1} onClick={() => rate(i, -1)} aria-label="Not helpful" title="Not helpful"><ThumbsDown size={14} /></button>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
+      <div ref={endRef} />
+
+      <div className="composer-wrap">
+        <form className="glass" onSubmit={(e) => { e.preventDefault(); ask(q.trim()); }}>
+          <textarea
+            ref={inputRef} rows={1} value={q} autoFocus aria-label="Question"
+            placeholder="Ask anything about your documents…"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(q.trim()); } }}
+          />
+          <div className="glass-bar">
+            <Link href="/documents" className="glass-chip icon-only" title="Upload a document" aria-label="Upload a document"><Plus size={17} /></Link>
+            <Link href="/documents" className="glass-chip" title="Documents you can read"><FileText size={14} /> {docCount} document{docCount === 1 ? "" : "s"}</Link>
+            <span className="glass-hint">Enter to send · Shift + Enter for a new line</span>
+            <button className="send" disabled={busy || q.trim().length < 3} aria-label="Send">
+              {busy ? <span className="spin" /> : <ArrowUp size={19} />}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

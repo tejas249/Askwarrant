@@ -1,0 +1,54 @@
+"use client";
+import { useState } from "react";
+import { CheckCircle2, CloudUpload, Lock, TriangleAlert, Users } from "@/components/icons";
+
+export function UploadForm({ groups }: { groups: { id: string; name: string }[] }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [visibility, setVisibility] = useState("private");
+  const [fileName, setFileName] = useState("");
+  return (
+    <form className="card" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setMsg(null);
+      const res = await fetch("/api/documents", { method: "POST", body: new FormData(e.currentTarget) });
+      const j = await res.json().catch(() => ({}));
+      setBusy(false);
+      if (!res.ok) return setMsg({ ok: false, text: j.error ?? "Upload failed" });
+      setMsg({ ok: true, text: `${j.status}: v${j.version}, ${j.chunkCount} chunks` });
+      setTimeout(() => location.reload(), 700);
+    }}>
+      <label className="dropzone" htmlFor="file">
+        <span className="ic"><CloudUpload size={20} /></span>
+        <span>
+          {fileName ? <b style={{ fontWeight: 500 }}>{fileName}</b> : <><b style={{ fontWeight: 500 }}>Choose a file</b> to upload</>}
+          <small>PDF, Markdown or text · 10 MB max</small>
+        </span>
+        <input id="file" name="file" type="file" accept=".pdf,.md,.markdown,.txt" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")} />
+      </label>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div style={{ minWidth: 220 }}>
+          <label htmlFor="title">Title <span style={{ color: "var(--mute)", fontWeight: 400 }}>— optional, defaults to the file name</span></label>
+          <input id="title" name="title" type="text" placeholder="e.g. Ops Runbook" />
+        </div>
+        <div style={{ flex: "0 0 auto" }}>
+          <label>Who can read it</label>
+          <input type="hidden" name="visibility" value={visibility} />
+          <div className="seg" role="radiogroup">
+            <button type="button" role="radio" aria-checked={visibility === "private"} className={visibility === "private" ? "on" : ""} onClick={() => setVisibility("private")}><Lock size={13} /> Only me</button>
+            <button type="button" role="radio" aria-checked={visibility === "groups"} className={visibility === "groups" ? "on" : ""} onClick={() => setVisibility("groups")}><Users size={13} /> Groups</button>
+          </div>
+        </div>
+      </div>
+      {visibility === "groups" && (
+        <div className="checks">
+          {groups.map((g) => <label key={g.id}><input type="checkbox" name="groupIds" value={g.id} /> {g.name}</label>)}
+        </div>
+      )}
+      <div className="form-foot">
+        <button className="primary" disabled={busy}>{busy ? "Ingesting…" : "Upload document"}</button>
+        {msg && <span className={msg.ok ? "ok" : "err"} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {msg.ok ? <CheckCircle2 size={15} /> : <TriangleAlert size={15} />} {msg.text}</span>}
+      </div>
+    </form>
+  );
+}

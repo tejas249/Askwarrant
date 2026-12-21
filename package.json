@@ -1,0 +1,44 @@
+{
+  "name": "askwarrant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Permission-aware document assistant with cited answers and an eval suite",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "eval": "tsx scripts/eval.ts",
+    "eval:update-baseline": "tsx scripts/eval.ts --update-baseline",
+    "pg:serve": "tsx scripts/pg-server.ts",
+    "export:embed-fixtures": "tsx scripts/export-embed-fixtures.ts",
+    "explain": "tsx scripts/explain.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-pgvector": "^0.1.3",
+    "@phosphor-icons/react": "^2.1.10",
+    "motion": "^15.0.3",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.4",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}

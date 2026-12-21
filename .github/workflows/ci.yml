@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  retrieval-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: retrieval-service/requirements-dev.txt }
+      - run: npm ci
+      - run: python -m venv retrieval-service/.venv && retrieval-service/.venv/bin/pip install -r retrieval-service/requirements-dev.txt
+      - run: retrieval-service/run-tests.sh -q
+      - name: Golden-set eval served by FastAPI
+        run: retrieval-service/run-eval.sh
+
+  # Retrieval, permissions, IDK, citation checks and injection resistance.
+  # Needs no secrets: embedded Postgres + pgvector, local embeddings, extractive mock answerer.
+  evals-offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run eval -- --llm=mock
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: eval-offline, path: evals/results/latest.json }
+
+  # Gates PROMPT / model changes. The mock answerer ignores the prompt, so only a real model can
+  # catch a prompt regression. Runs on same-repo PRs (secrets are not exposed to forks).
+  evals-llm:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Skip when no key is configured
+        id: key
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::ANTHROPIC_API_KEY not set - LLM evals skipped"; else echo "present=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.present == 'true'
+        run: npm run eval -- --llm=anthropic
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.present == 'true'
+        with: { name: eval-llm, path: evals/results/latest.json }

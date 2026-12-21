@@ -1,0 +1,64 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Activity, BarChart3, CircleHelp, Clock, Coins, Gauge, ShieldAlert, ThumbsUp } from "@/components/icons";
+import { requireUser } from "@/lib/session";
+import { getDb } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Admin" };
+
+export default async function Admin() {
+  const user = await requireUser();
+  if (user.role !== "admin") notFound();
+  const db = await getDb();
+  const s = (await db.query(
+    `SELECT count(*)::int AS requests,
+            coalesce(avg(latency_ms),0)::int AS avg_latency,
+            coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms),0)::int AS p95_latency,
+            coalesce(sum(cost_usd),0) AS cost, coalesce(avg(cost_usd),0) AS avg_cost,
+            count(*) FILTER (WHERE refused)::int AS refused,
+            count(*) FILTER (WHERE verification IS NOT NULL AND NOT (verification->>'ok')::boolean)::int AS bad_citations
+     FROM messages WHERE org_id=$1`, [user.orgId])).rows[0];
+  const f = (await db.query(
+    `SELECT count(*) FILTER (WHERE f.value=1)::int up, count(*) FILTER (WHERE f.value=-1)::int down
+     FROM feedback f JOIN messages m ON m.id=f.message_id WHERE m.org_id=$1`, [user.orgId])).rows[0];
+  const recent = (await db.query(
+    `SELECT m.id, m.question, m.refused, m.latency_ms, m.cost_usd, m.tokens_in, m.tokens_out, m.trace_id, m.created_at, u.name,
+            (SELECT value FROM feedback WHERE message_id=m.id LIMIT 1) AS rating
+     FROM messages m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 ORDER BY m.created_at DESC LIMIT 50`, [user.orgId])).rows;
+  const host = process.env.LANGFUSE_HOST?.replace(/\/$/, "");
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <div className="eyebrow"><BarChart3 size={14} /> Insights</div>
+          <h1>Admin</h1>
+          <p className="sub">Usage, latency, cost and feedback for your organisation.</p>
+        </div>
+      </div>
+      <div className="stats">
+        {([[Activity, "Requests", s.requests], [Clock, "Avg latency", `${s.avg_latency} ms`], [Gauge, "p95 latency", `${s.p95_latency} ms`],
+          [Coins, "Total cost", `$${Number(s.cost).toFixed(4)}`], [Coins, "Avg cost / req", `$${Number(s.avg_cost).toFixed(4)}`],
+          [CircleHelp, "Refused (I don't know)", s.refused], [ShieldAlert, "Failed citation check", s.bad_citations], [ThumbsUp, "👍 / 👎", `${f.up} / ${f.down}`]] as const)
+          .map(([Icon, k, v]) => <div className="card stat" key={k}><span className="k"><Icon size={14} /> {k}</span><b>{v}</b></div>)}
+      </div>
+      <h2>Recent requests</h2>
+      <div className="card table-card">
+        <table>
+          <thead><tr><th>When</th><th>User</th><th>Question</th><th>ms</th><th>tokens</th><th>cost</th><th></th><th>trace</th></tr></thead>
+          <tbody>
+            {recent.map((m: any) => (
+              <tr key={m.id}>
+                <td className="num" style={{ whiteSpace: "nowrap", color: "var(--mute)" }}>{new Date(m.created_at).toLocaleString()}</td><td>{m.name}</td>
+                <td>{m.question.slice(0, 70)}{m.refused && <span className="tag" style={{ marginLeft: 6, color: "var(--warn)" }}>IDK</span>}</td>
+                <td className="num">{m.latency_ms}</td><td className="num">{m.tokens_in}/{m.tokens_out}</td><td className="num">${Number(m.cost_usd).toFixed(4)}</td>
+                <td>{m.rating === 1 ? "👍" : m.rating === -1 ? "👎" : ""}</td>
+                <td>{host ? <a href={`${host}/trace/${m.trace_id}`} target="_blank">{m.trace_id.slice(0, 8)}</a> : <code>{m.trace_id.slice(0, 8)}</code>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
