@@ -6,7 +6,7 @@
 import type { Icon as PhosphorIcon, IconProps, IconWeight } from "@phosphor-icons/react";
 import {
   ArrowRight as PArrowRight, ArrowUp as PArrowUp, CaretRight, ChartBar, ChatCircleText, Check as PCheck, CheckCircle,
-  Clock as PClock, CloudArrowUp, Coins as PCoins, Database, FileArrowUp, FileText as PFileText, FolderSimple,
+  Clock as PClock, CloudArrowUp, Coins as PCoins, Database, DownloadSimple, Eye as PEye, FileArrowUp, FileText as PFileText, FolderSimple,
   Gauge as PGauge, LockSimple, MagnifyingGlass, Plus as PPlus, Pulse, Question, Quotes, SealCheck, ShieldCheck as PShieldCheck,
   ShieldWarning, SignOut, ArrowsSplit, ThumbsDown as PThumbsDown, ThumbsUp as PThumbsUp, Trash, Users as PUsers, Warning,
 } from "@phosphor-icons/react/ssr";
@@ -28,6 +28,8 @@ export const Plus = icon(PPlus, "bold");
 export const LogOut = icon(SignOut);
 export const Trash2 = icon(Trash);
 export const Lock = icon(LockSimple);
+export const Download = icon(DownloadSimple);
+export const Eye = icon(PEye);
 
 // Navigation
 export const MessageCircle = icon(ChatCircleText, "duotone");

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isLocalUrl, type AiPolicy } from "./ai-policy";
 
 /**
  * Minimal Langfuse client over the public ingestion API (no SDK, so it works on any runtime).
@@ -7,13 +8,23 @@ import crypto from "node:crypto";
 const enabled = () => !!(process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY);
 const host = () => (process.env.LANGFUSE_HOST || "https://cloud.langfuse.com").replace(/\/$/, "");
 
+/**
+ * Traces carry questions, passages and answers, so a workspace that limits who sees its text is only
+ * traced to a Langfuse running on our own servers.
+ */
+export const tracingTo = (policy: AiPolicy): { host: string; local: boolean } | null => {
+  if (!enabled()) return null;
+  const local = isLocalUrl(host());
+  return policy === "any" || local ? { host: host(), local } : null;
+};
+
 type Ev = { id: string; type: string; timestamp: string; body: Record<string, unknown> };
 
 export class Trace {
   readonly id = crypto.randomUUID();
   private events: Ev[] = [];
   private t0 = Date.now();
-  constructor(private name: string, private meta: { userId?: string; input?: unknown } = {}) {}
+  constructor(private name: string, private meta: { userId?: string; input?: unknown; policy?: AiPolicy } = {}) {}
 
   private push(type: string, body: Record<string, unknown>) {
     this.events.push({ id: crypto.randomUUID(), type, timestamp: new Date().toISOString(), body });
@@ -47,7 +58,7 @@ export class Trace {
       id: crypto.randomUUID(), type: "trace-create", timestamp: new Date().toISOString(),
       body: { id: this.id, name: this.name, userId: this.meta.userId, input: this.meta.input, output, metadata: { latencyMs: Date.now() - this.t0, ...extra } },
     });
-    if (!enabled()) return;
+    if (!tracingTo(this.meta.policy ?? "any")) return;
     try {
       const auth = Buffer.from(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`).toString("base64");
       await fetch(`${host()}/api/public/ingestion`, {
@@ -67,8 +78,8 @@ function summarize(v: unknown) {
 }
 
 /** Link user feedback to the trace as a Langfuse score (best effort). */
-export async function scoreTrace(traceId: string, value: number, comment?: string) {
-  if (!enabled()) return;
+export async function scoreTrace(traceId: string, value: number, comment?: string, policy: AiPolicy = "any") {
+  if (!tracingTo(policy)) return;
   try {
     const auth = Buffer.from(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`).toString("base64");
     await fetch(`${host()}/api/public/ingestion`, {

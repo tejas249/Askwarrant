@@ -31,6 +31,7 @@ export const LIMITS = {
   loginFailures: { max: 5, windowMs: 15 * 60_000 },   // per email+ip
   askPerUser: { max: Number(process.env.ASK_PER_MIN ?? 20), windowMs: 60_000 },
   uploadPerUser: { max: 20, windowMs: 60 * 60_000 },
+  exportPerUser: { max: 10, windowMs: 60 * 60_000 },
 } as const;
 
 export const clientIp = (req: Request) =>

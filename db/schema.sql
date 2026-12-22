@@ -156,3 +156,25 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (message_id, user_id)
 );
+
+-- ── Privacy ──
+-- ai_policy: which AI services may see this workspace's text (see src/lib/ai-policy.ts).
+-- history_days: delete questions and answers after this many days; null keeps them.
+-- question_review_since: admins can read questions asked from this moment on; null = they can't.
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS ai_policy text NOT NULL DEFAULT 'any' CHECK (ai_policy IN ('any','no_training','local'));
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS history_days int CHECK (history_days IN (30, 90));
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS question_review_since timestamptz;
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS admins_require_sso boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS messages_user_created_idx ON messages(user_id, created_at DESC);
+
+-- Who has seen a document's text, for its owner. 'answer' = an answer cited it; 'opened' = they
+-- opened a cited passage. Never records the question.
+CREATE TABLE IF NOT EXISTS doc_access (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  doc_id     uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  user_id    uuid REFERENCES users(id) ON DELETE SET NULL,
+  how        text NOT NULL CHECK (how IN ('answer','opened')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS doc_access_doc_idx ON doc_access(doc_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS doc_access_user_idx ON doc_access(user_id);

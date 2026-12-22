@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
     const { user } = await signInWithProfile(await getDb(), profile);
     const res = NextResponse.redirect(new URL(st.next, origin));
     res.cookies.set(STATE_COOKIE, "", { path: "/api/auth/oauth", maxAge: 0 });
-    res.cookies.set(SESSION_COOKIE, signSession(user.id), {
+    res.cookies.set(SESSION_COOKIE, signSession(user.id, "sso"), {
       httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
     });
     return res;

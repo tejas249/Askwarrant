@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { requireUser } from "@/lib/session";
 import { getDb } from "@/lib/db";
 import { READABLE_DOCS_SQL } from "@/lib/retrieve";
+import { getPrivacy } from "@/lib/privacy";
+import { answerServices } from "@/lib/llm";
+import { summarize } from "@/lib/ai-policy";
 import { DocumentsView, type Doc } from "@/components/DocumentsView";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +27,8 @@ export default async function Documents() {
   const docs: Doc[] = rows.map((d: any) => ({
     id: d.id, title: d.title, version: d.version, source_type: d.source_type,
     updated_at: new Date(d.updated_at).toISOString(), chunks: d.chunks, shared_with: d.shared_with,
-    canDelete: d.mine || user.role === "admin",
+    mine: d.mine, canDelete: d.mine || user.role === "admin",
   }));
-  return <DocumentsView docs={docs} groups={groups} />;
+  const { aiPolicy } = await getPrivacy(db, user.orgId);
+  return <DocumentsView docs={docs} groups={groups} ai={summarize(answerServices(aiPolicy))} />;
 }

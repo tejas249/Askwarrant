@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { motion } from "motion/react";
-import { ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
+import { ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, Eye, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
 
 interface Src { n: number; chunkId: string; docTitle: string; heading: string | null }
 interface Verification { ok: boolean; invalid: number[]; unsupported: string[]; uncited: string[] }
@@ -54,7 +54,7 @@ function Sources({ turn }: { turn: Turn }) {
   );
 }
 
-export function Chat({ docCount, firstName }: { docCount: number; firstName: string }) {
+export function Chat({ docCount, firstName, reviewed }: { docCount: number; firstName: string; reviewed: boolean }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -165,6 +165,7 @@ export function Chat({ docCount, firstName }: { docCount: number; firstName: str
             </button>
           </div>
         </form>
+        {reviewed && <p className="composer-note"><Eye size={13} /> Admins in your workspace can read the questions you ask here. <Link href="/settings" className="link">Details</Link></p>}
       </div>
     </div>
   );

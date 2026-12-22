@@ -37,8 +37,28 @@ export function readToken<T>(token: string | undefined): T | null {
   } catch { return null; }
 }
 
-export const signSession = (userId: string, ttlSec = 60 * 60 * 24 * 7) => signToken({ uid: userId }, ttlSec);
-export const readSession = (token: string | undefined): string | null => readToken<{ uid: string }>(token)?.uid ?? null;
+export type SignInMethod = "password" | "sso";
+interface SessionToken { uid: string; via?: SignInMethod }
+export const signSession = (userId: string, via: SignInMethod, ttlSec = 60 * 60 * 24 * 7) => signToken({ uid: userId, via }, ttlSec);
+
+export type Session = { user: User; via: SignInMethod } | { blocked: "sso_required" } | null;
+
+/**
+ * The signed-in user, re-read from the DB. An admin whose workspace requires Google/Microsoft
+ * sign-in is blocked if this session began with a password, however long ago that was.
+ */
+export async function readSession(db: Db, token: string | undefined): Promise<Session> {
+  const t = readToken<SessionToken>(token);
+  const user = t?.uid ? await loadUser(db, t.uid) : null;
+  if (!user) return null;
+  const via = t!.via === "sso" ? "sso" : "password";
+  return (await mustUseSso(db, user)) && via !== "sso" ? { blocked: "sso_required" } : { user, via };
+}
+
+export async function mustUseSso(db: Db, user: User): Promise<boolean> {
+  if (user.role !== "admin") return false;
+  return !!(await db.query<{ v: boolean }>("SELECT admins_require_sso AS v FROM orgs WHERE id=$1", [user.orgId])).rows[0]?.v;
+}
 
 export async function loadUser(db: Db, id: string): Promise<User | null> {
   const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1 AND deactivated_at IS NULL", [id])).rows[0];

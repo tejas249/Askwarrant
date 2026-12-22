@@ -5,6 +5,8 @@ import { costUsd, getLlm, IDK_TEXT } from "./llm";
 import { Trace } from "./trace";
 import { contentTerms } from "./text";
 import { isSupported } from "./gate";
+import { embedAllowed } from "./embed";
+import { getPrivacy, logAccess } from "./privacy";
 
 export const SYSTEM_PROMPT = `You are Askwarrant, an assistant that answers questions strictly from the provided sources.
 
@@ -74,11 +76,14 @@ export interface AskOpts { mode?: Mode; k?: number; rerank?: boolean }
 
 export async function* ask(db: Db, user: User, question: string, opts: AskOpts = {}): AsyncGenerator<AskEvent> {
   const t0 = Date.now();
-  const trace = new Trace("ask", { userId: user.id, input: question });
-  const llm = getLlm();
+  const { aiPolicy } = await getPrivacy(db, user.orgId);
+  const trace = new Trace("ask", { userId: user.id, input: question, policy: aiPolicy });
+  const llm = getLlm(aiPolicy);
+  // If the server's search index uses a service this workspace rules out, search by keywords only.
+  const mode = embedAllowed(aiPolicy) ? opts.mode : "lexical";
 
   const hits = await trace.span("retrieve", () =>
-    retrieve(db, { orgId: user.orgId, userId: user.id, query: question, k: opts.k, mode: opts.mode, rerank: opts.rerank }), { question });
+    retrieve(db, { orgId: user.orgId, userId: user.id, query: question, k: opts.k, mode, rerank: opts.rerank }), { question });
   const retrievalMs = Date.now() - t0;
   const sources: Source[] = hits.map((h, i) => ({ n: i + 1, chunkId: h.chunkId, docId: h.docId, docTitle: h.docTitle, heading: h.heading, content: h.content }));
   yield { type: "sources", sources: sources.map(({ content: _c, ...rest }) => rest) };
@@ -109,6 +114,7 @@ export async function* ask(db: Db, user: User, question: string, opts: AskOpts =
     [user.orgId, user.id, question, answer, JSON.stringify(citations), refused, verification ? JSON.stringify(verification) : null,
       traceId, refused && !inTok ? "none" : llm.name, latencyMs, retrievalMs, inTok, outTok, cost],
   )).rows[0];
+  await logAccess(db, user, citations.map((c) => c.docId), "answer");
   await trace.end(answer, { refused, verificationOk: verification?.ok ?? null, costUsd: cost, sources: sources.map((s) => s.chunkId) });
   yield { type: "done", messageId: row.id, traceId, refused, verification, latencyMs, costUsd: cost, answer };
 }

@@ -33,10 +33,10 @@ export function LandingNav({ signedIn }: { signedIn: boolean }) {
       <div className="container">
         <Link href="/" aria-label="Askwarrant home" className="brand"><Logo /></Link>
         <nav className="links">
-          <a href="#product">Product</a>
-          <a href="#features">Features</a>
-          <a href="#platform">Platform</a>
-          <a href="#faq">FAQ</a>
+          <a href="/#product">Product</a>
+          <a href="/#features">Features</a>
+          <a href="/#platform">Platform</a>
+          <a href="/#faq">FAQ</a>
         </nav>
         <div className="cta">
           {signedIn ? <Link href="/ask" className="btn primary">Open app</Link> : (<>

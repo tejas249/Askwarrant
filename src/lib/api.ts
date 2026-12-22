@@ -1,21 +1,22 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDb, type Db } from "./db";
-import { loadUser, readSession, type User } from "./auth";
-import { SESSION_COOKIE } from "./session";
+import type { SignInMethod, User } from "./auth";
+import { currentSession } from "./session";
 import { TeamError } from "./team";
 
+type Guarded = { user: User; via: SignInMethod; db: Db } | { error: NextResponse };
+
 /** Auth guard for route handlers: returns the user or a 401 response. */
-export async function apiUser(): Promise<{ user: User; db: Db } | { error: NextResponse }> {
-  const db = await getDb();
-  const uid = readSession((await cookies()).get(SESSION_COOKIE)?.value);
-  const user = uid ? await loadUser(db, uid) : null;
-  if (!user) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
-  return { user, db };
+export async function apiUser(): Promise<Guarded> {
+  const s = await currentSession();
+  if (!s) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
+  if ("blocked" in s) return { error: NextResponse.json({ error: SSO_REQUIRED }, { status: 401 }) };
+  return { ...s, db: await getDb() };
 }
+export const SSO_REQUIRED = "Admins in this workspace sign in with Google or Microsoft.";
 
 /** Auth guard for admin-only route handlers: 401 when signed out, 403 for non-admins. */
-export async function apiAdmin(): Promise<{ user: User; db: Db } | { error: NextResponse }> {
+export async function apiAdmin(): Promise<Guarded> {
   const a = await apiUser();
   if ("error" in a) return a;
   if (a.user.role !== "admin") return { error: NextResponse.json({ error: "admins only" }, { status: 403 }) };

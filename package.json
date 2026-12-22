@@ -11,6 +11,7 @@
     "test": "vitest run",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "purge": "tsx scripts/purge.ts",
     "eval": "tsx scripts/eval.ts",
     "eval:update-baseline": "tsx scripts/eval.ts --update-baseline",
     "pg:serve": "tsx scripts/pg-server.ts",

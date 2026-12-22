@@ -9,10 +9,10 @@ import { BentoGrid } from "@/components/landing/Bento";
 export const dynamic = "force-dynamic";
 
 const FAQ = [
-  ["Can admins read every document?", "No. Admins see usage and cost dashboards, but get no implicit read access to other groups' documents. Everyone is held to the same access check."],
+  ["Can admins read every document?", "No. Admins see usage and cost, not documents or questions. They can turn on question review, and everyone is told when they do. An admin who adds themselves to a group can read what's shared with it, and the document's owner sees that in its access log."],
   ["Which models does it use?", "Anthropic by default, with optional free-tier providers (Groq, Gemini, OpenRouter, Cerebras or a local Ollama model) in a fallback chain. An offline answerer runs when no keys are set."],
   ["What happens when the answer isn't in my documents?", "It says so. A support gate checks the retrieved passages cover the question before the model is called, and a verifier flags any uncited claim."],
-  ["Where is my data stored?", "In your own Postgres with pgvector, or an embedded Postgres for local use. Only the prompt goes to the model provider you configure."],
+  ["Where is my data stored?", "In your own Postgres with pgvector, or an embedded Postgres for local use. To write an answer, your question and the passages it needs go to the AI service your workspace allows, or to none at all."],
 ];
 
 export default async function Landing() {
@@ -131,6 +131,7 @@ export default async function Landing() {
           <div><Logo /><p>Cited, permission-aware answers from your company&apos;s documents.</p></div>
           <div><h4>Product</h4><ul><li><a href="#product">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#faq">FAQ</a></li></ul></div>
           <div><h4>App</h4><ul><li><Link href="/ask">Ask</Link></li><li><Link href="/documents">Documents</Link></li><li><Link href="/login">Sign in</Link></li></ul></div>
+          <div><h4>Trust</h4><ul><li><Link href="/privacy">Where your data goes</Link></li></ul></div>
           <div className="legal"><span>© {new Date().getFullYear()} Askwarrant</span></div>
         </div>
       </footer>

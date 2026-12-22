@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import type { Db } from "./db";
 import { vec } from "./db";
 import { chunkMarkdown, embeddingText } from "./chunk";
-import { embed } from "./embed";
+import { embed, embedAllowed } from "./embed";
+import { getPrivacy } from "./privacy";
 import type { SourceType } from "./parse";
 
 export class ForbiddenError extends Error {}
@@ -46,6 +47,9 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
   }
 
   // Embed outside the transaction: network calls must not hold a DB transaction open.
+  if (!embedAllowed((await getPrivacy(db, input.orgId)).aiPolicy)) {
+    throw new Error("Your workspace's AI setting doesn't allow the outside service this server uses for search. Ask an admin to check Privacy settings.");
+  }
   const chunks = chunkMarkdown(input.markdown);
   if (!chunks.length) throw new Error("Document has no extractable text");
   const vectors = await embed(chunks.map(embeddingText));

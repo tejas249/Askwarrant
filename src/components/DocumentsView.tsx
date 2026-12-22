@@ -1,13 +1,14 @@
 "use client";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { FolderOpen, Lock, Plus, Search, Users } from "@/components/icons";
+import Link from "next/link";
+import { Eye, FolderOpen, Lock, Plus, Search, ShieldCheck, Users } from "@/components/icons";
 import { UploadForm } from "./UploadForm";
 import { DeleteButton } from "./DeleteButton";
 
 export interface Doc {
   id: string; title: string; version: number; source_type: string; updated_at: string;
-  chunks: number; shared_with: string; canDelete: boolean;
+  chunks: number; shared_with: string; mine: boolean; canDelete: boolean;
 }
 
 const TYPE: Record<string, { label: string; color: string }> = {
@@ -33,7 +34,7 @@ function FileIcon({ type }: { type: string }) {
 const fmtDate = (s: string) => new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 type Filter = "all" | "shared" | "private";
 
-export function DocumentsView({ docs, groups }: { docs: Doc[]; groups: { id: string; name: string }[] }) {
+export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id: string; name: string }[]; ai: string }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [uploading, setUploading] = useState(docs.length === 0);
@@ -72,6 +73,8 @@ export function DocumentsView({ docs, groups }: { docs: Doc[]; groups: { id: str
         )}
       </AnimatePresence>
 
+      <p className="ai-note"><ShieldCheck size={16} /><span>{ai} <Link href="/privacy" className="link">Where your data goes</Link></span></p>
+
       <div className="doc-stats">
         <div><b>{stats.docs}</b><span>Documents</span></div>
         <div><b>{stats.chunks}</b><span>Passages indexed</span></div>
@@ -108,7 +111,7 @@ export function DocumentsView({ docs, groups }: { docs: Doc[]; groups: { id: str
                 ? <span className="chip"><Lock size={12} /> Only you</span>
                 : d.shared_with.split(", ").map((g) => <span key={g} className="chip"><Users size={12} /> {g}</span>)}
             </div>
-            <div className="doc-act">{d.canDelete && <DeleteButton id={d.id} />}</div>
+            <div className="doc-act">{d.mine && <Link href={`/documents/${d.id}`} className="btn ghost icon" title="Who has read this" aria-label={`Who has read ${d.title}`}><Eye size={15} /></Link>}{d.canDelete && <DeleteButton id={d.id} />}</div>
           </motion.div>
         ))}
         {shown.length === 0 && (

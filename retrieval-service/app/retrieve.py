@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from .embed import embed_one
+from .embed import embed_one, local_embed
 from .text import STOPWORDS, content_terms, stem, tokenize
 
 READABLE_DOCS_SQL = """
@@ -104,7 +104,7 @@ def retrieve(conn, *, org_id: str, user_id: str, query: str, k: Optional[int] = 
     tsq = lexical_query(query)
     params = {
         "org": org_id, "user": user_id,
-        "qvec": "[" + ",".join(repr(x) for x in embed_one(query)) + "]",
+        "qvec": "[" + ",".join(repr(x) for x in (local_embed(query) if mode == "lexical" else embed_one(query))) + "]",  # keyword-only search stays offline
         "pool": s.pool, "tsq": tsq or "x", "rrfk": s.rrf_k,
         "wv": 0.0 if mode == "lexical" else 1.0,
         "wl": 0.0 if (mode == "vector" or not tsq) else 1.0,

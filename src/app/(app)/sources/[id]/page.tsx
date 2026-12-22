@@ -5,6 +5,7 @@ import { ChevronRight, Quote } from "@/components/icons";
 import { requireUser } from "@/lib/session";
 import { getDb } from "@/lib/db";
 import { READABLE_DOCS_SQL } from "@/lib/retrieve";
+import { logAccess } from "@/lib/privacy";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Source" };
@@ -14,11 +15,13 @@ export default async function Source({ params }: { params: Promise<{ id: string 
   const user = await requireUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const row = (await (await getDb()).query(
-    `SELECT c.heading, c.content, c.ord, c.doc_version, d.title
+  const db = await getDb();
+  const row = (await db.query(
+    `SELECT c.doc_id, c.heading, c.content, c.ord, c.doc_version, d.title
      FROM chunks c JOIN documents d ON d.id=c.doc_id AND d.version=c.doc_version
      WHERE c.id=$3 AND c.org_id=$1 AND c.doc_id IN (${READABLE_DOCS_SQL})`, [user.orgId, user.id, id])).rows[0];
   if (!row) notFound();
+  await logAccess(db, user, [row.doc_id], "opened");
   return (
     <>
       <div className="crumbs">

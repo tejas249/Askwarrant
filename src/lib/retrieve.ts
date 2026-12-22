@@ -1,7 +1,7 @@
 import type { Db } from "./db";
 import { vec } from "./db";
 import { config } from "./config";
-import { embedOne } from "./embed";
+import { embedOne, localEmbed } from "./embed";
 import { contentTerms, stem, STOPWORDS, tokenize } from "./text";
 
 export interface Hit {
@@ -58,7 +58,8 @@ export async function retrieveSql(db: Db, o: RetrieveOpts): Promise<Hit[]> {
   const k = o.k ?? config.topK;
   const mode = o.mode ?? "hybrid";
   const pool = config.candidatePool;
-  const qvec = vec(await embedOne(o.query));
+  // Keyword-only search must not send the question to an embedding service.
+  const qvec = vec(mode === "lexical" ? localEmbed(o.query) : await embedOne(o.query));
   const tsq = lexicalQuery(o.query);
   const wv = mode === "lexical" ? 0 : 1;
   const wl = mode === "vector" || !tsq ? 0 : 1;

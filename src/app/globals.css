@@ -73,7 +73,7 @@ button.primary:hover, .btn.primary:hover {
 button.ghost, .btn.ghost { background: transparent; box-shadow: none; color: var(--ink-2); backdrop-filter: none; }
 button.ghost:hover, .btn.ghost:hover { background: rgba(0,0,0,.045); box-shadow: none; }
 .btn.lg { padding: 11px 22px; font-size: 15px; }
-button.icon { padding: 0; width: 34px; height: 34px; }
+button.icon, .btn.icon { padding: 0; width: 34px; height: 34px; }
 button:disabled, button:disabled:hover { opacity: .45; cursor: default; transform: none; }
 
 input[type=text], input[type=email], input[type=password], select, textarea {
@@ -249,7 +249,7 @@ a.cite:hover { background: var(--ink); color: #fff; }
 .search-field svg { position: absolute; left: 14px; color: var(--faint); pointer-events: none; }
 .search-field input { padding-left: 40px; border-radius: 999px; height: 40px; }
 .doc-list { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: #fff; }
-.doc-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 36px; align-items: center; gap: 16px; padding: 14px 16px 14px 18px; transition: background .15s; }
+.doc-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 76px; align-items: center; gap: 16px; padding: 14px 16px 14px 18px; transition: background .15s; }
 .doc-item + .doc-item { border-top: 1px solid var(--line); }
 .doc-item:hover { background: #fafaf9; }
 .file-ic { display: block; filter: drop-shadow(0 2px 4px rgba(0,0,0,.06)); }
@@ -427,7 +427,7 @@ pre.chunk { white-space: pre-wrap; margin: 0; font-family: var(--font-sans), san
 .cta-panel .actions { justify-content: center; }
 
 .footer { margin-top: 80px; border-top: 1px solid var(--line); padding: 44px 0 36px; }
-.footer .container { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; }
+.footer .container { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 32px; }
 .footer p { color: var(--mute); font-size: 14px; max-width: 280px; margin: 12px 0 0; }
 .footer h4 { font-size: 13px; margin: 2px 0 12px; font-weight: 500; color: var(--faint); }
 .footer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -489,6 +489,36 @@ select.compact { width: auto; padding: 5px 28px 5px 10px; font-size: 13px; }
 .auth-logo-mobile { display: none; }
 @media (max-width: 860px) { .auth-logo-mobile { display: inline-block; } }
 
+/* ───────────────────────── Privacy ───────────────────────── */
+.link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.link:hover { text-decoration-color: var(--ink); }
+.appnav .who .me { display: inline-flex; align-items: center; gap: 10px; border-radius: 99px; }
+.appnav .who .me:hover { color: var(--ink); }
+.ai-note { display: flex; gap: 9px; margin: 0 0 18px; padding: 12px 16px; border-radius: 14px; background: var(--panel); font-size: 13.5px; color: var(--ink-2); }
+.ai-note svg { flex: 0 0 auto; margin-top: 3px; }
+.composer-note { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; margin: 10px 0 0; font-size: 12.5px; color: var(--mute); }
+.narrow { max-width: 760px; }
+.setting { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 18px 0; }
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting:first-child { padding-top: 0; } .setting:last-child { padding-bottom: 0; }
+.setting > div:first-child { min-width: 0; }
+.setting b { font-weight: 500; display: block; }
+.setting p { margin: 3px 0 0; font-size: 13.5px; color: var(--mute); }
+.setting .act { flex: 0 0 auto; }
+.setting.wide { display: block; }
+.choices { display: grid; gap: 8px; margin-top: 14px; }
+.choices label { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 13px 15px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 400; }
+.choices label.on { border-color: var(--ink); }
+.choices input { margin-top: 5px; accent-color: var(--ink); }
+.choices input:disabled ~ span { cursor: default; }
+.prose h2 { font-size: 20px; margin: 44px 0 10px; }
+.prose p, .prose li { color: var(--ink-2); }
+.prose ul { padding-left: 20px; margin: 10px 0; } .prose li { margin: 6px 0; }
+.prose table { margin-top: 6px; } .prose td { vertical-align: top; }
+.proof { display: flex; align-items: center; gap: 18px; margin: 14px 0; }
+.proof b { font-size: 40px; line-height: 1; font-weight: 600; letter-spacing: -.03em; }
+.trust-main { max-width: 808px; margin: 0 auto; padding: 48px 24px 24px; }
+
 /* ───────────────────────── Phones ───────────────────────── */
 /* Grid/flex children default to min-width:auto, so one wide child (a table, a long word) widens the
    whole column past the screen and the phone zooms the page out. Let them shrink instead. */
@@ -507,7 +537,7 @@ select.compact { width: auto; padding: 5px 28px 5px 10px; font-size: 13px; }
   .appnav .links { gap: 0; flex: 1; justify-content: center; }
   .appnav .links a { padding: 0; width: 42px; height: 40px; justify-content: center; }
   .appnav .who { gap: 4px; }
-  .appnav .who .avatar { display: none; }
+  .appnav .who .me { width: 40px; height: 40px; justify-content: center; }
   .appnav .who button.icon { width: 40px; height: 40px; }
 
   .appmain { padding: 20px 16px 72px; }
@@ -531,6 +561,12 @@ select.compact { width: auto; padding: 5px 28px 5px 10px; font-size: 13px; }
   .doc-toolbar .seg { align-self: flex-start; }
   .doc-stats div { padding: 14px; }
   .doc-item { gap: 12px; padding: 14px; }
+
+  .setting { flex-direction: column; gap: 12px; }
+  /* Sentences rather than values: label above, text left-aligned. */
+  .prose table.stack td { display: block; text-align: left; }
+  .prose table.stack td::before { display: block; }
+  .doc-item .doc-act { gap: 4px; }
 
   /* Admin stats: two per row instead of one tall column. */
   .stats { grid-template-columns: 1fr 1fr; }

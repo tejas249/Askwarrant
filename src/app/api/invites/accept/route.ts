@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   try {
     const user = await acceptInviteWithPassword(await getDb(), b.data.token, b.data.name, b.data.password);
     const res = NextResponse.json({ ok: true });
-    res.cookies.set(SESSION_COOKIE, signSession(user.id), {
+    res.cookies.set(SESSION_COOKIE, signSession(user.id, "password"), {
       httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
     });
     return res;

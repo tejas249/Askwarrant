@@ -1,6 +1,7 @@
 import { config } from "./config";
 import { contentTerms, estimateTokens } from "./text";
 import { isSupported } from "./gate";
+import { allows, BUILT_IN, describeService, type AiPolicy, type AiService } from "./ai-policy";
 
 export type LlmEvent =
   | { type: "text"; text: string }
@@ -228,20 +229,48 @@ function makeProvider(id: string): Llm | null {
   return new OpenAICompatLlm(id, process.env[`${up}_BASE_URL`] ?? p.baseUrl, key, model, extra);
 }
 
-/** LLM_CHAIN="groq,gemini,openrouter" (anything unconfigured is skipped). Mock is appended unless LLM_MOCK_FALLBACK=0. */
-export function buildChain(): ChainLlm {
-  const ids = (process.env.LLM_CHAIN ?? [...configuredProviders(), ...(process.env.ANTHROPIC_API_KEY ? ["anthropic"] : [])].join(","))
+const chainIds = (): string[] =>
+  (process.env.LLM_CHAIN ?? [...configuredProviders(), ...(process.env.ANTHROPIC_API_KEY ? ["anthropic"] : [])].join(","))
     .split(",").map((x) => x.trim()).filter(Boolean);
-  const list = ids.map(makeProvider).filter((x): x is Llm => !!x);
-  if (process.env.LLM_MOCK_FALLBACK !== "0") list.push(new MockLlm());
+
+const ANTHROPIC_URL = "https://api.anthropic.com";
+/** Who receives the text when provider `id` is used, given its current address and model. */
+export function serviceFor(id: string): AiService {
+  if (id === "mock") return BUILT_IN;
+  if (id === "anthropic") return describeService(id, process.env.ANTHROPIC_BASE_URL || ANTHROPIC_URL, ANTHROPIC_URL);
+  const p = PRESETS[id];
+  if (!p) throw new Error(`unknown LLM provider "${id}"`);
+  const up = id.toUpperCase();
+  return describeService(id, process.env[`${up}_BASE_URL`] ?? p.baseUrl, p.baseUrl, process.env[`${up}_MODEL`] ?? p.model);
+}
+
+/**
+ * LLM_CHAIN="groq,gemini,openrouter" (anything unconfigured is skipped). Mock is appended unless
+ * LLM_MOCK_FALLBACK=0. Providers the workspace's policy rules out are never in the chain; if that
+ * leaves none, the offline mock answers, whatever LLM_MOCK_FALLBACK says.
+ */
+export function buildChain(policy: AiPolicy = "any"): ChainLlm {
+  const configured = chainIds().filter((id) => makeProvider(id));
+  const allowed = configured.filter((id) => allows(policy, serviceFor(id)));
+  const list = allowed.map((id) => makeProvider(id)!);
+  if (process.env.LLM_MOCK_FALLBACK !== "0" || (configured.length && !allowed.length)) list.push(new MockLlm());
   return new ChainLlm(list);
 }
 
-export function getLlm(): Llm {
+/** The services that would answer under `policy`, in the order they're tried. */
+export function answerServices(policy: AiPolicy = "any"): AiService[] {
+  const p = config.llmProvider;
+  const ids = p === "chain" ? chainIds().filter((id) => makeProvider(id)) : [p];
+  const out = ids.map(serviceFor).filter((s) => allows(policy, s));
+  return out.length ? out : [BUILT_IN];
+}
+
+export function getLlm(policy: AiPolicy = "any"): Llm {
   const p = config.llmProvider;
   if (p === "mock") return new MockLlm();
+  if (p === "chain") return buildChain(policy);
+  if (!allows(policy, serviceFor(p))) return new MockLlm();
   if (p === "anthropic") return new AnthropicLlm();
-  if (p === "chain") return buildChain();
   const single = makeProvider(p);
   if (!single) throw new Error(`LLM_PROVIDER=${p} but its API key is not set`);
   return single;

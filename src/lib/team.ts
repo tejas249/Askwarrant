@@ -132,6 +132,9 @@ export async function acceptInviteWithPassword(db: Db, token: string, name: stri
   return db.tx(async (t) => {
     const inv = await inviteByToken(t, token);
     if (!inv) throw new TeamError("This invite has expired or was already used.", 404);
+    if (inv.role === "admin" && (await adminsRequireSso(t, inv.org_id))) {
+      throw new TeamError("Admins in this workspace sign in with Google or Microsoft. Use that instead of a password.", 403);
+    }
     if ((await t.query("SELECT 1 FROM users WHERE lower(email)=lower($1)", [inv.email])).rows.length) {
       throw new TeamError("An account with this email already exists. Sign in instead.", 409);
     }
@@ -154,6 +157,19 @@ async function otherActiveAdmins(db: Db, orgId: string, userId: string): Promise
     "SELECT count(*)::int n FROM users WHERE org_id=$1 AND role='admin' AND deactivated_at IS NULL AND id<>$2", [orgId, userId])).rows[0].n;
 }
 
+const adminsRequireSso = async (db: Db, orgId: string): Promise<boolean> =>
+  !!(await db.query<{ v: boolean }>("SELECT admins_require_sso AS v FROM orgs WHERE id=$1", [orgId])).rows[0]?.v;
+
+/**
+ * Of these users, the names of those who couldn't sign in with Google/Microsoft: nothing linked, and
+ * an unverified email, which is never matched to an account by address (see sso.ts).
+ */
+export async function withoutSso(db: Db, orgId: string, ids: string[]): Promise<string[]> {
+  return (await db.query<{ name: string }>(
+    `SELECT u.name FROM users u WHERE u.org_id=$1 AND u.id = ANY($2::uuid[]) AND NOT u.email_verified
+       AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id=u.id) ORDER BY u.name`, [orgId, ids])).rows.map((r) => r.name);
+}
+
 export async function updateMember(
   db: Db, admin: User, userId: string,
   change: { role?: "admin" | "member"; groupIds?: string[]; active?: boolean },
@@ -164,6 +180,9 @@ export async function updateMember(
     const losesAdmin = m.role === "admin" && m.active && (change.role === "member" || change.active === false);
     if (losesAdmin && (await otherActiveAdmins(t, admin.orgId, userId)) === 0) {
       throw new TeamError("Your workspace needs at least one admin. Make someone else an admin first.");
+    }
+    if (change.role === "admin" && m.role !== "admin" && (await adminsRequireSso(t, admin.orgId)) && (await withoutSso(t, admin.orgId, [userId])).length) {
+      throw new TeamError("Admins here must use Google or Microsoft, and this person can only sign in with a password.");
     }
     if (change.role) await t.query("UPDATE users SET role=$2 WHERE id=$1", [userId, change.role]);
     if (change.active !== undefined) {

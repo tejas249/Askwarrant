@@ -49,6 +49,20 @@ Admins get a **Team** page (`/team`):
 
 Code: [`src/lib/team.ts`](src/lib/team.ts), routes under `src/app/api/admin/`, tests in [`tests/team.test.ts`](tests/team.test.ts).
 
+## Privacy and data control
+
+`/privacy` ("Where your data goes") is public and built from the running configuration and the workspace's settings, so it can't drift from them. Everyone's settings are at `/settings`; only admins can change the workspace ones.
+
+- **Which AI may write answers:** any configured, only providers that don't train on the data, or only local ones. A ruled-out provider is never tried, even as a fallback; if none is left, the built-in answerer quotes the documents. What each provider does with text is recorded, with links to its terms, in `src/lib/ai-policy.ts`. Unknown counts as "may train".
+- **Own data:** anyone can download their data as JSON or delete their question history.
+- **Automatic deletion:** 30 or 90 days, checked hourly while the app is in use. If it may sit idle, also schedule `npm run purge` daily.
+- **Question review:** off by default, so admins see totals only. When it's on, people are told on the Ask page, and earlier questions stay hidden.
+- **Access log:** a document's owner can see who got an answer citing it or opened a passage.
+- **Admins must use Google or Microsoft:** applies to existing password sessions too. If SSO later breaks and admins are locked out: `UPDATE orgs SET admins_require_sso=false WHERE id='...'`.
+- **Headers:** a content security policy, HSTS, no framing, no MIME sniffing (`next.config.mjs`).
+
+Before going live: use a database that encrypts its disks and describe it in `DATA_STORE_NOTE`; list paid plans that rule out training in `NO_TRAINING_PROVIDERS`; and if you run the retrieval service, give it the same `EMBED_PROVIDER` as the app, because the app can't see which one it uses.
+
 ## Architecture
 
 ```mermaid

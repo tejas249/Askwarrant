@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser } from "@/lib/api";
 import { scoreTrace } from "@/lib/trace";
+import { getPrivacy } from "@/lib/privacy";
 
 const Body = z.object({ messageId: z.string().uuid(), value: z.union([z.literal(1), z.literal(-1)]), comment: z.string().max(500).optional() });
 
@@ -17,6 +18,7 @@ export async function POST(req: Request) {
     `INSERT INTO feedback (message_id,user_id,value,comment) VALUES ($1,$2,$3,$4)
      ON CONFLICT (message_id,user_id) DO UPDATE SET value=EXCLUDED.value, comment=EXCLUDED.comment`,
     [p.data.messageId, a.user.id, p.data.value, p.data.comment ?? null]);
-  void scoreTrace(msg.trace_id, p.data.value, p.data.comment);
+  const { aiPolicy } = await getPrivacy(a.db, a.user.orgId);
+  void scoreTrace(msg.trace_id, p.data.value, p.data.comment, aiPolicy);
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,6 @@
 import { config, EMBED_DIM } from "./config";
 import { contentTerms } from "./text";
+import { allows, BUILT_IN, describeService, type AiPolicy, type AiService } from "./ai-policy";
 
 // FNV-1a 32-bit
 function fnv(s: string, seed = 2166136261): number {
@@ -46,6 +47,12 @@ async function openaiEmbed(texts: string[]): Promise<number[][]> {
   }
   return out;
 }
+
+const OPENAI_URL = "https://api.openai.com/v1";
+/** Who receives text to index it for search. */
+export const embedService = (): AiService =>
+  config.embedProvider === "openai" ? describeService("openai", config.embedBaseUrl, OPENAI_URL) : BUILT_IN;
+export const embedAllowed = (policy: AiPolicy) => allows(policy, embedService());
 
 export async function embed(texts: string[]): Promise<number[][]> {
   if (!texts.length) return [];

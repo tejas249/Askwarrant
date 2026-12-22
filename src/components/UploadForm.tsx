@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, CloudUpload, Lock, TriangleAlert, Users } from "@/components/icons";
 
 export function UploadForm({ groups }: { groups: { id: string; name: string }[] }) {
@@ -54,6 +55,7 @@ export function UploadForm({ groups }: { groups: { id: string; name: string }[] 
           {groups.map((g) => <label key={g.id}><input type="checkbox" name="groupIds" value={g.id} /> {g.name}</label>)}
         </div>
       )}
+      <p className="mute small" style={{ margin: "14px 0 0" }}>We keep the text of your file, not the file itself. You can delete it at any time. <Link href="/privacy" className="link">Where your data goes</Link></p>
       <div className="form-foot">
         <button className="primary" disabled={busy}>{busy ? "Ingesting…" : "Upload document"}</button>
         {msg && <span className={msg.ok ? "ok" : "err"} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
