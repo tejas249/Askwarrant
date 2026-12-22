@@ -14,8 +14,12 @@ export class TeamError extends Error {
 export interface Member {
   id: string; name: string; email: string; role: "admin" | "member"; active: boolean;
   signIn: string[]; groupIds: string[]; createdAt: string;
-  /** Documents this person owns; deleting them deletes these too. */
+  /** Documents this person owns. */
   docs: number;
+  /** Titles of the ones shared with someone else; only filled in for deactivated members. */
+  sharedDocs: string[];
+  /** How many only they can read. A count, so admins don't learn the titles. */
+  privateDocs: number;
 }
 export interface Group { id: string; name: string; members: number; docs: number }
 export interface Invite {
@@ -29,11 +33,17 @@ export async function listMembers(db: Db, orgId: string): Promise<Member[]> {
             u.password_hash IS NOT NULL AS has_password,
             coalesce((SELECT array_agg(provider ORDER BY provider) FROM user_identities WHERE user_id=u.id), '{}') AS providers,
             coalesce((SELECT array_agg(group_id) FROM group_members WHERE user_id=u.id), '{}') AS group_ids,
-            (SELECT count(*)::int FROM documents WHERE owner_id=u.id) AS docs
+            (SELECT count(*)::int FROM documents WHERE owner_id=u.id) AS docs,
+            (SELECT count(*)::int FROM documents d WHERE d.owner_id=u.id
+               AND NOT EXISTS (SELECT 1 FROM doc_acl a WHERE a.doc_id=d.id AND a.user_id IS DISTINCT FROM u.id)) AS private_docs,
+            CASE WHEN u.deactivated_at IS NULL THEN '{}' ELSE
+              coalesce((SELECT array_agg(d.title ORDER BY d.title) FROM documents d WHERE d.owner_id=u.id
+                 AND EXISTS (SELECT 1 FROM doc_acl a WHERE a.doc_id=d.id AND a.user_id IS DISTINCT FROM u.id)), '{}') END AS shared_docs
      FROM users u WHERE u.org_id=$1
      ORDER BY u.deactivated_at IS NOT NULL, u.role, lower(u.name)`, [orgId])).rows;
   return rows.map((r: any) => ({
-    id: r.id, name: r.name, email: r.email, role: r.role, active: r.active, groupIds: r.group_ids, docs: r.docs,
+    id: r.id, name: r.name, email: r.email, role: r.role, active: r.active, groupIds: r.group_ids,
+    docs: r.docs, sharedDocs: r.shared_docs, privateDocs: r.private_docs,
     signIn: [...r.providers, ...(r.has_password ? ["password"] : [])], createdAt: new Date(r.created_at).toISOString(),
   }));
 }
@@ -206,16 +216,38 @@ export async function updateMember(
   });
 }
 
+/** What to do with the documents a deleted member owns. */
+export type DocumentsPlan =
+  | { documents: "delete" }
+  | { documents: "transfer"; transferTo: string; includePrivate?: boolean };
+
 /**
- * Permanently deletes a member, with everything that is theirs: the documents they own (and so
- * other people's access to them), their questions and feedback, and their sign-in links.
+ * Permanently deletes a member, their questions and feedback, and their sign-in links.
  * Only a deactivated member can be deleted, so it is always a deliberate second step.
+ *
+ * If they own documents, the caller must say what happens to them. A transfer changes the owner
+ * and leaves sharing as it is. Documents nobody else could read only move with `includePrivate`,
+ * because that lets the new owner read them; otherwise they are deleted.
  */
-export async function deleteMember(db: Db, admin: User, userId: string): Promise<void> {
+export async function deleteMember(db: Db, admin: User, userId: string, plan?: DocumentsPlan): Promise<void> {
   await db.tx(async (t) => {
     const m = await memberOf(t, admin.orgId, userId);
     if (userId === admin.id) throw new TeamError("You can't delete yourself.");
     if (m.active) throw new TeamError("Deactivate this person before deleting them.");
+    // Locked so an upload still in progress can't add a document between the transfer and the delete.
+    await t.query("SELECT 1 FROM users WHERE id=$1 FOR UPDATE", [userId]);
+    if (!plan && (await t.query("SELECT 1 FROM documents WHERE owner_id=$1 LIMIT 1", [userId])).rows.length) {
+      throw new TeamError("Choose what happens to this person's documents first.", 409);
+    }
+    if (plan?.documents === "transfer") {
+      const to = (await t.query(
+        "SELECT 1 FROM users WHERE id=$1 AND org_id=$2 AND deactivated_at IS NULL FOR UPDATE", [plan.transferTo, admin.orgId])).rows[0];
+      if (!to) throw new TeamError("Choose an active member of your workspace to take over the documents.");
+      await t.query(
+        `UPDATE documents d SET owner_id=$2 WHERE d.owner_id=$1 AND d.org_id=$3
+           AND ($4::boolean OR EXISTS (SELECT 1 FROM doc_acl a WHERE a.doc_id=d.id AND a.user_id IS DISTINCT FROM $1))`,
+        [userId, plan.transferTo, admin.orgId, plan.includePrivate ?? false]);
+    }
     await t.query("DELETE FROM users WHERE id=$1 AND org_id=$2", [userId, admin.orgId]);
   });
 }

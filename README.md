@@ -55,7 +55,7 @@ Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and/or `MICROSOFT_CLIENT_ID`/`MICR
 Admins get a **Team** page (`/team`):
 
 - **Invite** people by email with a role and groups. Invites aren't emailed: each has a link (valid 14 days) to copy and send. An invitee joins by signing in with Google/Microsoft as that (verified) email, or by opening the link and choosing a password. A password-invite email stays unverified, so it can't later be claimed by an SSO account with the same address.
-- **Members**: change role, set groups, deactivate/reactivate. Deactivating signs the person out and blocks sign-in but keeps their documents; a workspace always keeps one active admin. A deactivated member can then be deleted for good, which also deletes the documents they own.
+- **Members**: change role, set groups, deactivate/reactivate. Deactivating signs the person out and blocks sign-in but keeps their documents; a workspace always keeps one active admin. A deactivated member can then be deleted for good; the admin chooses whether their documents go to another member or are deleted. Documents nobody else could read are only handed over if the admin says so, because the new owner can read them.
 - **Groups**: create, rename, delete. Deleting a group removes its members' access to documents shared with it.
 
 Code: [`src/lib/team.ts`](src/lib/team.ts), routes under `src/app/api/admin/`, tests in [`tests/team.test.ts`](tests/team.test.ts).

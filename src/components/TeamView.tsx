@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Plus, Trash2, Users } from "@/components/icons";
+import { DeleteMemberDialog } from "@/components/DeleteMemberDialog";
 import type { Group, Invite, InviteOutcome, Member } from "@/lib/team";
 
 type Props = { me: string; members: Member[]; groups: Group[]; invites: Invite[]; sso: string[] };
@@ -25,6 +26,7 @@ async function call(method: string, url: string, body?: unknown): Promise<{ erro
 export function TeamView({ me, members, groups, invites, sso }: Props) {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState<Member | null>(null);
   const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? "";
   const run = async (method: string, url: string, body?: unknown, confirmText?: string) => {
     if (confirmText && !confirm(confirmText)) return null;
@@ -75,13 +77,16 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
         <table className="stack">
           <thead><tr><th>Person</th><th>Signs in with</th><th>Role</th><th>Groups</th><th></th></tr></thead>
           <tbody>
-            {members.map((m) => <MemberRow key={m.id} m={m} me={m.id === me} groups={groups} groupName={groupName} run={run} />)}
+            {members.map((m) => <MemberRow key={m.id} m={m} me={m.id === me} groups={groups} groupName={groupName} run={run} onDelete={() => setDeleting(m)} />)}
           </tbody>
         </table>
       </div>
 
       <h2>Groups <span className="count">{groups.length}</span></h2>
       <GroupsCard groups={groups} run={run} />
+
+      {deleting && <DeleteMemberDialog key={deleting.id} m={deleting} me={me} people={active}
+        onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); setError(""); router.refresh(); }} />}
     </>
   );
 }
@@ -169,7 +174,9 @@ function CopyLink({ token }: { token: string }) {
 
 type Run = (method: string, url: string, body?: unknown, confirmText?: string) => Promise<unknown>;
 
-function MemberRow({ m, me, groups, groupName, run }: { m: Member; me: boolean; groups: Group[]; groupName: (id: string) => string; run: Run }) {
+function MemberRow({ m, me, groups, groupName, run, onDelete }: {
+  m: Member; me: boolean; groups: Group[]; groupName: (id: string) => string; run: Run; onDelete: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState(m.groupIds);
   const url = `/api/admin/members/${m.id}`;
@@ -210,10 +217,7 @@ function MemberRow({ m, me, groups, groupName, run }: { m: Member; me: boolean; 
               `Deactivate ${m.name}? They'll be signed out and can't sign in. Their documents stay.`)}>Deactivate</button>
           : <>
               <button className="ghost small" onClick={() => run("PATCH", url, { active: true })}>Reactivate</button>
-              <button className="ghost small danger" onClick={() => run("DELETE", url, undefined,
-                `Permanently delete ${m.name}? ${m.docs
-                  ? `Their ${m.docs === 1 ? "document" : `${m.docs} documents`}, questions and feedback will be deleted too, including for anyone they shared documents with.`
-                  : "Their questions and feedback will be deleted too."} This can't be undone.`)}>Delete</button>
+              <button className="ghost small danger" onClick={onDelete}>Delete</button>
             </>)}
       </td>
     </tr>

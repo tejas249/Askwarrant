@@ -6,6 +6,7 @@ import {
 } from "../src/lib/team";
 import { signInWithProfile, SsoError } from "../src/lib/sso";
 import type { Profile } from "../src/lib/oauth";
+import { ingestDocument } from "../src/lib/ingest";
 import { seededDb } from "./helpers";
 
 const google = (email: string, over: Partial<Profile> = {}): Profile => ({
@@ -124,10 +125,58 @@ describe("members", () => {
     await expect(deleteMember(db, alice, alice.id)).rejects.toThrow(/yourself/);
     await expect(deleteMember(db, alice, owner.id)).rejects.toThrow(/Deactivate/);
     await updateMember(db, alice, owner.id, { active: false });
-    await deleteMember(db, alice, owner.id);
+    await expect(deleteMember(db, alice, owner.id)).rejects.toThrow(/what happens/);
+    await deleteMember(db, alice, owner.id, { documents: "delete" });
     expect((await listMembers(db, seed.orgId)).some((m) => m.id === owner.id)).toBe(false);
     expect((await db.query("SELECT count(*)::int n FROM documents WHERE owner_id=$1", [owner.id])).rows[0].n).toBe(0);
     await expect(deleteMember(db, alice, owner.id)).rejects.toThrow(/not found/);
+  });
+
+  describe("handing over documents", () => {
+    async function leaver() {
+      const { db, seed } = await seededDb();
+      const { alice, bob, carol } = seed.users;
+      const { docId: privateId } = await ingestDocument(db, {
+        orgId: seed.orgId, actor: carol, title: "carol-private", type: "markdown", markdown: "# Mine\n\nThe zebra budget is 42.", groupIds: [] });
+      await updateMember(db, alice, carol.id, { active: false });
+      const ownerOf = async (id: string) => (await db.query("SELECT owner_id FROM documents WHERE id=$1", [id])).rows[0]?.owner_id;
+      return { db, seed, alice, bob, carol, privateId, sharedId: seed.docs["hr-compensation"], ownerOf };
+    }
+
+    it("tells the admin shared titles, but only the number of private ones", async () => {
+      const { db, seed, carol } = await leaver();
+      const m = (await listMembers(db, seed.orgId)).find((x) => x.id === carol.id)!;
+      expect(m).toMatchObject({ docs: 3, privateDocs: 1, sharedDocs: ["company-handbook", "hr-compensation"] });
+    });
+
+    it("moves shared documents with their text and sharing, and deletes private ones by default", async () => {
+      const { db, alice, bob, carol, privateId, sharedId, ownerOf } = await leaver();
+      const state = async () => (await db.query(
+        `SELECT (SELECT count(*)::int FROM chunks WHERE doc_id=$1) chunks, (SELECT array_agg(group_id) FROM doc_acl WHERE doc_id=$1) acl`, [sharedId])).rows[0];
+      const before = await state();
+      await deleteMember(db, alice, carol.id, { documents: "transfer", transferTo: bob.id });
+      expect(await ownerOf(sharedId)).toBe(bob.id);
+      expect(await state()).toEqual(before);
+      expect(await ownerOf(privateId)).toBeUndefined();
+    });
+
+    it("moves private documents only when asked to", async () => {
+      const { db, alice, bob, carol, privateId, ownerOf } = await leaver();
+      await deleteMember(db, alice, carol.id, { documents: "transfer", transferTo: bob.id, includePrivate: true });
+      expect(await ownerOf(privateId)).toBe(bob.id);
+      expect((await db.query("SELECT 1 FROM doc_acl WHERE doc_id=$1", [privateId])).rows).toHaveLength(0);
+    });
+
+    it("refuses a deactivated, unknown or outside new owner, and changes nothing", async () => {
+      const { db, seed, alice, bob, carol, sharedId, ownerOf } = await leaver();
+      const { user: outsider } = await signInWithProfile(db, google("zed@gmail.com"));
+      await updateMember(db, alice, bob.id, { active: false });
+      for (const transferTo of [bob.id, carol.id, outsider.id, "00000000-0000-4000-8000-000000000000"]) {
+        await expect(deleteMember(db, alice, carol.id, { documents: "transfer", transferTo })).rejects.toThrow(/active member/);
+      }
+      expect(await ownerOf(sharedId)).toBe(carol.id);
+      expect((await listMembers(db, seed.orgId)).some((m) => m.id === carol.id)).toBe(true);
+    });
   });
 
   it("can't touch members of another org", async () => {
