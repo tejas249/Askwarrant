@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { login, loadUser } from "../src/lib/auth";
 import {
   acceptInviteWithPassword, createGroup, createInvites, deleteGroup, inviteByToken, listGroups, listInvites,
-  listMembers, renameGroup, revokeInvite, TeamError, updateMember,
+  deleteMember, listMembers, renameGroup, revokeInvite, TeamError, updateMember,
 } from "../src/lib/team";
 import { signInWithProfile, SsoError } from "../src/lib/sso";
 import type { Profile } from "../src/lib/oauth";
@@ -116,10 +116,25 @@ describe("members", () => {
     expect(bob.groupIds).toEqual([]);
   });
 
+  it("deletes only deactivated members, with the documents they own", async () => {
+    const { db, seed } = await seededDb();
+    const alice = seed.users.alice;
+    const owner = (await listMembers(db, seed.orgId)).find((m) => m.id !== alice.id && m.docs > 0)!;
+    expect(owner).toBeDefined();
+    await expect(deleteMember(db, alice, alice.id)).rejects.toThrow(/yourself/);
+    await expect(deleteMember(db, alice, owner.id)).rejects.toThrow(/Deactivate/);
+    await updateMember(db, alice, owner.id, { active: false });
+    await deleteMember(db, alice, owner.id);
+    expect((await listMembers(db, seed.orgId)).some((m) => m.id === owner.id)).toBe(false);
+    expect((await db.query("SELECT count(*)::int n FROM documents WHERE owner_id=$1", [owner.id])).rows[0].n).toBe(0);
+    await expect(deleteMember(db, alice, owner.id)).rejects.toThrow(/not found/);
+  });
+
   it("can't touch members of another org", async () => {
     const { db, seed } = await seededDb();
     const { user: outsider } = await signInWithProfile(db, google("zed@gmail.com"));
     await expect(updateMember(db, outsider, seed.users.bob.id, { active: false })).rejects.toThrow(/not found/);
+    await expect(deleteMember(db, outsider, seed.users.bob.id)).rejects.toThrow(/not found/);
   });
 });
 

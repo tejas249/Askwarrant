@@ -208,7 +208,13 @@ function MemberRow({ m, me, groups, groupName, run }: { m: Member; me: boolean; 
         {!me && (m.active
           ? <button className="ghost small danger" onClick={() => run("PATCH", url, { active: false },
               `Deactivate ${m.name}? They'll be signed out and can't sign in. Their documents stay.`)}>Deactivate</button>
-          : <button className="ghost small" onClick={() => run("PATCH", url, { active: true })}>Reactivate</button>)}
+          : <>
+              <button className="ghost small" onClick={() => run("PATCH", url, { active: true })}>Reactivate</button>
+              <button className="ghost small danger" onClick={() => run("DELETE", url, undefined,
+                `Permanently delete ${m.name}? ${m.docs
+                  ? `Their ${m.docs === 1 ? "document" : `${m.docs} documents`}, questions and feedback will be deleted too, including for anyone they shared documents with.`
+                  : "Their questions and feedback will be deleted too."} This can't be undone.`)}>Delete</button>
+            </>)}
       </td>
     </tr>
   );

@@ -14,6 +14,8 @@ export class TeamError extends Error {
 export interface Member {
   id: string; name: string; email: string; role: "admin" | "member"; active: boolean;
   signIn: string[]; groupIds: string[]; createdAt: string;
+  /** Documents this person owns; deleting them deletes these too. */
+  docs: number;
 }
 export interface Group { id: string; name: string; members: number; docs: number }
 export interface Invite {
@@ -26,11 +28,12 @@ export async function listMembers(db: Db, orgId: string): Promise<Member[]> {
     `SELECT u.id, u.name, u.email, u.role, u.deactivated_at IS NULL AS active, u.created_at,
             u.password_hash IS NOT NULL AS has_password,
             coalesce((SELECT array_agg(provider ORDER BY provider) FROM user_identities WHERE user_id=u.id), '{}') AS providers,
-            coalesce((SELECT array_agg(group_id) FROM group_members WHERE user_id=u.id), '{}') AS group_ids
+            coalesce((SELECT array_agg(group_id) FROM group_members WHERE user_id=u.id), '{}') AS group_ids,
+            (SELECT count(*)::int FROM documents WHERE owner_id=u.id) AS docs
      FROM users u WHERE u.org_id=$1
      ORDER BY u.deactivated_at IS NOT NULL, u.role, lower(u.name)`, [orgId])).rows;
   return rows.map((r: any) => ({
-    id: r.id, name: r.name, email: r.email, role: r.role, active: r.active, groupIds: r.group_ids,
+    id: r.id, name: r.name, email: r.email, role: r.role, active: r.active, groupIds: r.group_ids, docs: r.docs,
     signIn: [...r.providers, ...(r.has_password ? ["password"] : [])], createdAt: new Date(r.created_at).toISOString(),
   }));
 }
@@ -172,6 +175,20 @@ export async function updateMember(
       await t.query(
         "INSERT INTO group_members (group_id, user_id) SELECT unnest($2::uuid[]), $1 ON CONFLICT DO NOTHING", [userId, groups]);
     }
+  });
+}
+
+/**
+ * Permanently deletes a member, with everything that is theirs: the documents they own (and so
+ * other people's access to them), their questions and feedback, and their sign-in links.
+ * Only a deactivated member can be deleted, so it is always a deliberate second step.
+ */
+export async function deleteMember(db: Db, admin: User, userId: string): Promise<void> {
+  await db.tx(async (t) => {
+    const m = await memberOf(t, admin.orgId, userId);
+    if (userId === admin.id) throw new TeamError("You can't delete yourself.");
+    if (m.active) throw new TeamError("Deactivate this person before deleting them.");
+    await t.query("DELETE FROM users WHERE id=$1 AND org_id=$2", [userId, admin.orgId]);
   });
 }
 
