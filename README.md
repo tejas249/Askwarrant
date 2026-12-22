@@ -30,6 +30,17 @@ npm run eval -- --llm=chain --delay=3000   # pace calls to stay under free-tier 
 
 The eval prints `served_by` and fails if any answers fell through to the mock, because those scores wouldn't be comparable. Free-tier limits and model ids change often; check each provider's current docs.
 
+## Open sign-up and password reset
+
+Anyone can create a workspace at `/signup` with Google or Microsoft, or by email. Email needs an SMTP server: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` and `APP_URL`. Without one, `npm run dev` prints the emails to the terminal and production hides both features. `EMAIL_SIGNUP=off` keeps password reset but closes email sign-up.
+
+- **The email comes first.** Nothing is created until the person opens a one-time link (24 hours for sign-up, 1 hour for a reset), so an address can't be claimed by someone who doesn't own it. Links are stored hashed.
+- **Pages don't reveal who has an account.** The reply is the same either way and one email is always sent; only the email says which.
+- **An invited person** is offered the workspace that invited them, or can create their own.
+- **A reset** signs the account out everywhere else. Accounts that only use Google or Microsoft aren't given a password.
+- **Limits:** 4 emails an hour per address (in the database) and 10 per IP (in memory, so per instance).
+- Code: [`src/lib/signup.ts`](src/lib/signup.ts), [`src/lib/mail.ts`](src/lib/mail.ts), tests in [`tests/signup.test.ts`](tests/signup.test.ts).
+
 ## Sign in with Google or Microsoft
 
 Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and/or `MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET` and the buttons appear on `/login`. The redirect URI to register is `<your URL>/api/auth/oauth/<google|microsoft>/callback`.
@@ -43,7 +54,7 @@ Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and/or `MICROSOFT_CLIENT_ID`/`MICR
 
 Admins get a **Team** page (`/team`):
 
-- **Invite** people by email with a role and groups. The app doesn't send email: each invite has a link (valid 14 days) to copy and send. An invitee joins by signing in with Google/Microsoft as that (verified) email, or by opening the link and choosing a password. A password-invite email stays unverified, so it can't later be claimed by an SSO account with the same address.
+- **Invite** people by email with a role and groups. Invites aren't emailed: each has a link (valid 14 days) to copy and send. An invitee joins by signing in with Google/Microsoft as that (verified) email, or by opening the link and choosing a password. A password-invite email stays unverified, so it can't later be claimed by an SSO account with the same address.
 - **Members**: change role, set groups, deactivate/reactivate. Deactivating signs the person out and blocks sign-in but keeps their documents; a workspace always keeps one active admin. A deactivated member can then be deleted for good, which also deletes the documents they own.
 - **Groups**: create, rename, delete. Deleting a group removes its members' access to documents shared with it.
 
@@ -145,7 +156,7 @@ tests/          vitest suites
 
 | Piece | State |
 |---|---|
-| Orgs, users, groups, sign-in (password + signed cookie) | done; no self-serve sign-up or SSO |
+| Orgs, users, groups, sign-in (password + signed cookie) | done; sign-up by email, Google or Microsoft |
 | PDF + Markdown ingest, chunk, embed, store | done |
 | Hybrid retrieval + RRF, optional rerank | done (rerank is lexical, not a cross-encoder) |
 | Streaming answers, citations, verification, "I don't know" | done |

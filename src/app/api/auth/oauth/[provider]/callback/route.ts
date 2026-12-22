@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
-import { signSession } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/session";
+import { setSession } from "@/lib/session";
 import { finishAuth, isProvider, readState, STATE_COOKIE } from "@/lib/oauth";
 import { callbackUrl } from "@/lib/oauth-routes";
 import { signInWithProfile, SsoError } from "@/lib/sso";
@@ -28,9 +27,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
     const { user } = await signInWithProfile(await getDb(), profile);
     const res = NextResponse.redirect(new URL(st.next, origin));
     res.cookies.set(STATE_COOKIE, "", { path: "/api/auth/oauth", maxAge: 0 });
-    res.cookies.set(SESSION_COOKIE, signSession(user.id, "sso"), {
-      httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
-    });
+    setSession(res, user.id, "sso");
     return res;
   } catch (e) {
     if (e instanceof SsoError) return fail(e.code);

@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Ask" };
 
 export default async function AskPage() {
   const user = await requireUser();
-  const { n } = (await (await getDb()).query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM documents d WHERE d.id IN (${READABLE_DOCS_SQL})`, [user.orgId, user.id])).rows[0];
+  const { n, demo } = (await (await getDb()).query<{ n: number; demo: boolean }>(
+    `SELECT count(*)::int AS n, coalesce(bool_or(d.title='company-handbook'), false) AS demo FROM documents d WHERE d.id IN (${READABLE_DOCS_SQL})`, [user.orgId, user.id])).rows[0];
   const { reviewSince } = await getPrivacy(await getDb(), user.orgId);
-  return <div className="chat-page"><Chat reviewed={!!reviewSince} docCount={n} firstName={user.name.split(" ")[0]} /></div>;
+  return <div className="chat-page"><Chat reviewed={!!reviewSince} docCount={n} suggest={demo} firstName={user.name.split(" ")[0]} /></div>;
 }

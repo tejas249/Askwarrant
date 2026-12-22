@@ -37,11 +37,12 @@ export function LandingNav({ signedIn }: { signedIn: boolean }) {
           <a href="/#features">Features</a>
           <a href="/#platform">Platform</a>
           <a href="/#faq">FAQ</a>
+          <Link href="/guides">Guides</Link>
         </nav>
         <div className="cta">
           {signedIn ? <Link href="/ask" className="btn primary">Open app</Link> : (<>
             <Link href="/login" className="btn ghost">Sign in</Link>
-            <Link href="/login" className="btn primary">Get started</Link>
+            <Link href="/signup" className="btn primary">Get started</Link>
           </>)}
         </div>
       </div>

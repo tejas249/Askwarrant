@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteFooter } from "@/components/SiteFooter";
 import { LandingNav } from "@/components/landing/Motion";
 import { currentUser } from "@/lib/session";
 import { getDb } from "@/lib/db";
@@ -7,17 +7,20 @@ import { getPrivacy } from "@/lib/privacy";
 import { answerServices } from "@/lib/llm";
 import { embedAllowed, embedService } from "@/lib/embed";
 import { tracingTo } from "@/lib/trace";
+import { emailHost } from "@/lib/mail";
 import { enabledProviders } from "@/lib/oauth";
 import { summarize, uniqueServices } from "@/lib/ai-policy";
 import { config } from "@/lib/config";
+import { pageMeta } from "@/lib/site";
 import baseline from "../../../evals/baseline.json";
 import golden from "../../../evals/golden.json";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
+export const metadata = pageMeta({
+  path: "/privacy",
   title: "Where your data goes",
   description: "What Askwarrant stores, for how long, which outside services see it, and who in your company can.",
-};
+});
 
 const REPO = "https://github.com/tejas249/Askwarrant/blob/main";
 
@@ -60,6 +63,7 @@ export default async function PrivacyPage() {
                 {p?.historyDays ? `${p.historyDays} days, or sooner if you delete them` : p ? "You delete them" : "You delete them, or 30 or 90 days if your workspace chooses"}</td></tr>
               <tr><td className="lead">Who read each document, without what they asked</td><td data-label="Kept until">One year, or when the document is deleted</td></tr>
               <tr><td className="lead">Your name, email, role and groups. Passwords are stored scrambled (hashed), never as typed.</td><td data-label="Kept until">An admin deletes your account</td></tr>
+              <tr><td className="lead">Your email address, when you ask for a sign-up or password link</td><td data-label="Kept until">About a day</td></tr>
             </tbody>
           </table>
         </div>
@@ -92,9 +96,11 @@ export default async function PrivacyPage() {
         {outside.length > 0 && <p>If the passages you can read don&apos;t cover your question, Askwarrant may answer &ldquo;I don&apos;t know&rdquo; without contacting any of them. {p ? <>Admins choose which are allowed in <Link href="/settings" className="link">privacy settings</Link>.</> : "Each workspace chooses which are allowed, including none."}</p>}
         {sso.length > 0 && <p>If you sign in with {sso.join(" or ")}, they tell us your name and email. We don&apos;t send them your documents or questions.</p>}
 
+        {emailHost() && <p>Sign-up and password emails are sent through {emailHost()}, which sees your email address and those messages. It doesn&apos;t get your documents or questions.</p>}
+
         <h2>Who in your company can see it</h2>
         <ul>
-          <li><b>Documents:</b> the owner and the groups it&apos;s shared with. Being an admin doesn&apos;t give access. An admin can add themselves to a group and then read what&apos;s shared with it, and can delete any document.</li>
+          <li><b>Documents:</b> the owner and the groups it&apos;s shared with. Being an admin doesn&apos;t give access. An admin can add themselves to a group and then read what&apos;s shared with it, and can delete any document. When someone&apos;s account is deleted, an admin can give their documents, private ones included, to another member, who can then read them.</li>
           <li><b>Questions:</b> {p ? (p.reviewSince ? "you, and your workspace's admins, because question review is on. They can't read questions asked before it was turned on." : "only you. Admins see totals such as cost and speed, not what you asked.")
             : "only you, unless your workspace turns on question review. Everyone is told when it's on."}</li>
           <li><b>Who read a document:</b> its owner, on the Documents page.</li>
@@ -110,7 +116,7 @@ export default async function PrivacyPage() {
           <a className="link" href={`${REPO}/evals/baseline.json`} target="_blank" rel="noreferrer">the recorded result</a>. These are our own tests. Askwarrant hasn&apos;t had an outside security test or a SOC 2 audit.
         </p>
       </main>
-      <footer className="footer" style={{ marginTop: 48 }}><div className="container"><div className="legal" style={{ marginTop: 0, borderTop: 0, paddingTop: 0 }}><span>© {new Date().getFullYear()} Askwarrant</span><Link href="/">Home</Link></div></div></footer>
+      <SiteFooter />
     </>
   );
 }

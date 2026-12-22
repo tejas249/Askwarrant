@@ -1,12 +1,13 @@
 "use client";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { ArrowRight } from "@/components/icons";
 
 const DEMO = [
   ["alice", "Admin · Eng"], ["bob", "Engineering"], ["carol", "HR"], ["dave", "Sales"], ["erin", "Executives"],
 ] as const;
 
-export function LoginForm({ demo = false, next = "/ask", compact = false }: { demo?: boolean; next?: string; compact?: boolean }) {
+export function LoginForm({ demo = false, next = "/ask", compact = false, canReset = false }: { canReset?: boolean; demo?: boolean; next?: string; compact?: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const email = useRef<HTMLInputElement>(null);
@@ -22,7 +23,7 @@ export function LoginForm({ demo = false, next = "/ask", compact = false }: { de
       }}>
         <label htmlFor="email" style={{ marginTop: 0 }}>Email</label>
         <input ref={email} id="email" name="email" type="email" required autoFocus={!compact} autoComplete="email" defaultValue={demo ? "bob@acme.example" : undefined} />
-        <label htmlFor="password">Password</label>
+        <div className="label-row"><label htmlFor="password">Password</label>{canReset && <Link className="link small" href="/forgot">Forgot password?</Link>}</div>
         <input id="password" name="password" type="password" required autoComplete="current-password" placeholder="••••••••" />
         {error && <p className="err" style={{ margin: "12px 0 0", fontSize: 13.5 }}>{error}</p>}
         <button className="primary" disabled={busy}>{busy ? "Signing in…" : <>Sign in <ArrowRight size={15} /></>}</button>

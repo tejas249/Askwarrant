@@ -125,16 +125,25 @@ export async function acceptInvite(
   return userId;
 }
 
+export function checkNewPassword(password: string): void {
+  if (password.length < MIN_PASSWORD) throw new TeamError(`Use at least ${MIN_PASSWORD} characters for your password.`);
+}
+
+/** Refuses an admin invite accepted with a password where admins must use Google/Microsoft. */
+export async function passwordAdminBlocked(db: Db, inv: { org_id: string; role: "admin" | "member" }): Promise<void> {
+  if (inv.role === "admin" && (await adminsRequireSso(db, inv.org_id))) {
+    throw new TeamError("Admins in this workspace sign in with Google or Microsoft. Use that instead of a password.", 403);
+  }
+}
+
 /** Accepting an invite link by choosing a name and password. */
 export async function acceptInviteWithPassword(db: Db, token: string, name: string, password: string): Promise<User> {
-  if (password.length < MIN_PASSWORD) throw new TeamError(`Use at least ${MIN_PASSWORD} characters for your password.`);
+  checkNewPassword(password);
   if (!name.trim()) throw new TeamError("Please enter your name.");
   return db.tx(async (t) => {
     const inv = await inviteByToken(t, token);
     if (!inv) throw new TeamError("This invite has expired or was already used.", 404);
-    if (inv.role === "admin" && (await adminsRequireSso(t, inv.org_id))) {
-      throw new TeamError("Admins in this workspace sign in with Google or Microsoft. Use that instead of a password.", 403);
-    }
+    await passwordAdminBlocked(t, inv);
     if ((await t.query("SELECT 1 FROM users WHERE lower(email)=lower($1)", [inv.email])).rows.length) {
       throw new TeamError("An account with this email already exists. Sign in instead.", 409);
     }
@@ -217,7 +226,7 @@ const groupName = (name: string) => {
   if (n.length > 60) throw new TeamError("Group names can be up to 60 characters.");
   return n;
 };
-const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505" || /unique|duplicate/i.test(String((e as Error)?.message));
+export const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505" || /unique|duplicate/i.test(String((e as Error)?.message));
 
 export async function createGroup(db: Db, orgId: string, name: string): Promise<string> {
   const n = groupName(name);

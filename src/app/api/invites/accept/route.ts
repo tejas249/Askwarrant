@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { signSession } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/session";
+import { setSession } from "@/lib/session";
 import { acceptInviteWithPassword, TeamError } from "@/lib/team";
 import { clientIp, hit, LIMITS, tooMany } from "@/lib/ratelimit";
 
@@ -17,9 +16,7 @@ export async function POST(req: Request) {
   try {
     const user = await acceptInviteWithPassword(await getDb(), b.data.token, b.data.name, b.data.password);
     const res = NextResponse.json({ ok: true });
-    res.cookies.set(SESSION_COOKIE, signSession(user.id, "password"), {
-      httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
-    });
+    setSession(res, user.id, "password");
     return res;
   } catch (e) {
     if (e instanceof TeamError) return NextResponse.json({ error: e.message }, { status: e.status });

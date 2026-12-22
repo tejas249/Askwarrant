@@ -1,10 +1,18 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "./db";
-import { readSession, type Session, type User } from "./auth";
+import type { NextResponse } from "next/server";
+import { readSession, signSession, type Session, type SignInMethod, type User } from "./auth";
 import { maybePurge } from "./privacy";
 
 export const SESSION_COOKIE = "aw_session";
+
+export function setSession(res: NextResponse, userId: string, via: SignInMethod): NextResponse {
+  res.cookies.set(SESSION_COOKIE, signSession(userId, via), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
+  });
+  return res;
+}
 
 /** Always re-reads the user from the DB, so permission/group changes apply immediately. */
 export async function currentSession(): Promise<Session> {

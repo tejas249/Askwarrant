@@ -51,12 +51,13 @@ export async function updatePrivacy(db: Db, admin: User, via: SignInMethod, c: P
 // ---- Retention -------------------------------------------------------------------------------
 export const ACCESS_LOG_DAYS = 365;
 
-/** Deletes questions past their workspace's limit, and access-log entries older than a year. */
+/** Deletes questions past their workspace's limit, access-log entries older than a year, and expired email links. */
 export async function purgeExpired(db: Db): Promise<number> {
   const r = await db.query(
     `DELETE FROM messages m USING orgs o
      WHERE o.id=m.org_id AND o.history_days IS NOT NULL AND m.created_at < now() - make_interval(days => o.history_days) RETURNING m.id`);
   await db.query("DELETE FROM doc_access WHERE created_at < now() - make_interval(days => $1)", [ACCESS_LOG_DAYS]);
+  await db.query("DELETE FROM email_links WHERE expires_at < now()");
   return r.rows.length;
 }
 

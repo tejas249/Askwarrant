@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { login, mustUseSso, signSession } from "@/lib/auth";
+import { login, mustUseSso } from "@/lib/auth";
 import { SSO_REQUIRED } from "@/lib/api";
-import { SESSION_COOKIE } from "@/lib/session";
+import { setSession } from "@/lib/session";
 import { blocked, clear, clientIp, hit, LIMITS, tooMany } from "@/lib/ratelimit";
 
 const Body = z.object({ email: z.string().email(), password: z.string().min(1) });
@@ -21,8 +21,6 @@ export async function POST(req: Request) {
   clear(key);
   if (await mustUseSso(db, user)) return NextResponse.json({ error: SSO_REQUIRED }, { status: 403 });
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, signSession(user.id, "password"), {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
-  });
+  setSession(res, user.id, "password");
   return res;
 }

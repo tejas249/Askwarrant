@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { motion } from "motion/react";
-import { ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, Eye, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
+import { ArrowRight, ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, Eye, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
 
 interface Src { n: number; chunkId: string; docTitle: string; heading: string | null }
 interface Verification { ok: boolean; invalid: number[]; unsupported: string[]; uncited: string[] }
@@ -12,6 +12,7 @@ interface Turn {
   messageId?: string; latencyMs?: number; costUsd?: number; verification?: Verification | null; rating?: 1 | -1;
 }
 
+/** About the seeded demo documents, so only shown to people who can read them. */
 const SUGGESTIONS = [
   "When is the weekly maintenance window?",
   "What is the salary band for a Senior Engineer?",
@@ -54,7 +55,7 @@ function Sources({ turn }: { turn: Turn }) {
   );
 }
 
-export function Chat({ docCount, firstName, reviewed }: { docCount: number; firstName: string; reviewed: boolean }) {
+export function Chat({ docCount, firstName, reviewed, suggest }: { suggest: boolean; docCount: number; firstName: string; reviewed: boolean }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,9 +113,11 @@ export function Chat({ docCount, firstName, reviewed }: { docCount: number; firs
       {turns.length === 0 ? (
         <motion.div className="chat-empty" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
           <h1>What do you want to know, {firstName}?</h1>
-          <p>Answers cite their sources and only use the {docCount} document{docCount === 1 ? "" : "s"} you can read.</p>
+          {docCount ? <p>Answers cite their sources and only use the {docCount} document{docCount === 1 ? "" : "s"} you can read.</p>
+            : <p>There&apos;s nothing to answer from yet. Add a document, or ask a teammate to share one with you.</p>}
           <div className="suggestions">
-            {SUGGESTIONS.map((s) => <button key={s} onClick={() => ask(s)}>{s}</button>)}
+            {!docCount && <Link className="btn primary" href="/documents">Add a document <ArrowRight size={15} /></Link>}
+            {suggest && SUGGESTIONS.map((s) => <button key={s} onClick={() => ask(s)}>{s}</button>)}
           </div>
         </motion.div>
       ) : (

@@ -16,8 +16,8 @@ export function Rotator({ words, interval = 2200 }: { words: string[]; interval?
   }, [words.length, interval, reduce]);
   return (
     <span className="rotator" aria-live="polite">
-      {/* invisible longest word reserves the width so the line never jumps */}
-      <span className="rotator-sizer" aria-hidden="true">{words.reduce((a, b) => (b.length > a.length ? b : a))}</span>
+      {/* invisible longest word reserves the width so the line never jumps; drawn by CSS so it isn't in the heading's text */}
+      <span className="rotator-sizer" aria-hidden="true" data-word={words.reduce((a, b) => (b.length > a.length ? b : a))} />
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span key={words[i]} className="rotator-word"
           initial={{ y: "70%", opacity: 0, filter: "blur(4px)" }}

@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
+import { PRIVATE } from "@/lib/site";
 import { Logo } from "@/components/Logo";
 import { NavLinks } from "@/components/NavLinks";
 import { SignOut } from "@/components/SignOut";
 import { ScrollState } from "@/components/ScrollState";
+
+export const metadata = PRIVATE;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();

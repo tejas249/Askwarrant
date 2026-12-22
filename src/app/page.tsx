@@ -1,12 +1,17 @@
 import Link from "next/link";
 import { ArrowRight, Check, Plus, ShieldCheck } from "@/components/icons";
 import { currentUser } from "@/lib/session";
-import { Logo } from "@/components/Logo";
+import { SiteFooter } from "@/components/SiteFooter";
+import { enabledProviders } from "@/lib/oauth";
+import { jsonLd, pageMeta, SITE_NAME, SITE_URL } from "@/lib/site";
 import { AccessDemo, EvalDemo, HeroDemo, LandingNav, RefuseDemo, Reveal } from "@/components/landing/Motion";
 import { HeroFlow, Rotator } from "@/components/landing/HeroArt";
 import { BentoGrid } from "@/components/landing/Bento";
 
 export const dynamic = "force-dynamic";
+
+const DESCRIPTION = "Ask questions about your company's documents and get answers with sources. Each person only gets answers from files they're allowed to read.";
+export const metadata = pageMeta({ title: "Askwarrant: AI answers from company documents, with sources", description: DESCRIPTION, path: "/" });
 
 const FAQ = [
   ["Can admins read every document?", "No. Admins see usage and cost, not documents or questions. They can turn on question review, and everyone is told when they do. An admin who adds themselves to a group can read what's shared with it, and the document's owner sees that in its access log."],
@@ -17,11 +22,20 @@ const FAQ = [
 
 export default async function Landing() {
   const user = await currentUser();
-  const start = user ? "/ask" : "/login";
+  const sso = enabledProviders();
+  const start = user ? "/ask" : "/signup";
   const startLabel = user ? "Open Askwarrant" : "Get started";
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
+          { "@type": "SoftwareApplication", name: SITE_NAME, url: SITE_URL, description: DESCRIPTION, applicationCategory: "BusinessApplication", operatingSystem: "Web",
+            featureList: ["Answers with links to their sources", "Per-document access rules", "Says when documents don't cover a question", "Choice of AI provider"] },
+        ],
+      })} />
       <LandingNav signedIn={!!user} />
 
       <section className="hero" id="product">
@@ -45,7 +59,7 @@ export default async function Landing() {
                   <Link href={start} className="btn primary lg">{startLabel} <ArrowRight size={15} /></Link>
                   <a href="#features" className="btn lg">How it works</a>
                 </div>
-                {!user && <p className="hero-note"><Check size={13} /> Sign in with Google or Microsoft <Check size={13} /> Your team set up automatically <Check size={13} /> Permission-aware by design</p>}
+                {!user && <p className="hero-note">{sso.length > 0 && <><Check size={13} /> Sign in with {sso.map((p) => (p === "google" ? "Google" : "Microsoft")).join(" or ")} <Check size={13} /> Your team set up automatically </>}<Check size={13} /> Permission-aware by design</p>}
               </Reveal>
             </div>
             <Reveal className="hero-art-wrap" delay={0.15}><HeroFlow /></Reveal>
@@ -126,15 +140,7 @@ export default async function Landing() {
         </Reveal>
       </div>
 
-      <footer className="footer">
-        <div className="container">
-          <div><Logo /><p>Cited, permission-aware answers from your company&apos;s documents.</p></div>
-          <div><h4>Product</h4><ul><li><a href="#product">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#faq">FAQ</a></li></ul></div>
-          <div><h4>App</h4><ul><li><Link href="/ask">Ask</Link></li><li><Link href="/documents">Documents</Link></li><li><Link href="/login">Sign in</Link></li></ul></div>
-          <div><h4>Trust</h4><ul><li><Link href="/privacy">Where your data goes</Link></li></ul></div>
-          <div className="legal"><span>© {new Date().getFullYear()} Askwarrant</span></div>
-        </div>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

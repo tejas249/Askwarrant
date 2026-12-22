@@ -38,8 +38,9 @@ export function readToken<T>(token: string | undefined): T | null {
 }
 
 export type SignInMethod = "password" | "sso";
-interface SessionToken { uid: string; via?: SignInMethod }
-export const signSession = (userId: string, via: SignInMethod, ttlSec = 60 * 60 * 24 * 7) => signToken({ uid: userId, via }, ttlSec);
+/** `iat` is when the session began, in ms. Sessions from before it was added have none. */
+interface SessionToken { uid: string; via?: SignInMethod; iat?: number }
+export const signSession = (userId: string, via: SignInMethod, ttlSec = 60 * 60 * 24 * 7) => signToken({ uid: userId, via, iat: Date.now() }, ttlSec);
 
 export type Session = { user: User; via: SignInMethod } | { blocked: "sso_required" } | null;
 
@@ -49,7 +50,7 @@ export type Session = { user: User; via: SignInMethod } | { blocked: "sso_requir
  */
 export async function readSession(db: Db, token: string | undefined): Promise<Session> {
   const t = readToken<SessionToken>(token);
-  const user = t?.uid ? await loadUser(db, t.uid) : null;
+  const user = t?.uid ? await loadUser(db, t.uid, t.iat ?? 0) : null;
   if (!user) return null;
   const via = t!.via === "sso" ? "sso" : "password";
   return (await mustUseSso(db, user)) && via !== "sso" ? { blocked: "sso_required" } : { user, via };
@@ -60,8 +61,9 @@ export async function mustUseSso(db: Db, user: User): Promise<boolean> {
   return !!(await db.query<{ v: boolean }>("SELECT admins_require_sso AS v FROM orgs WHERE id=$1", [user.orgId])).rows[0]?.v;
 }
 
-export async function loadUser(db: Db, id: string): Promise<User | null> {
-  const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1 AND deactivated_at IS NULL", [id])).rows[0];
+/** An active user. With `sessionStart` (ms), only if a password reset hasn't ended that session since. */
+export async function loadUser(db: Db, id: string, sessionStart: number | null = null): Promise<User | null> {
+  const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1 AND deactivated_at IS NULL AND ($2::float8 IS NULL OR sessions_valid_from IS NULL OR sessions_valid_from <= to_timestamp($2::float8/1000))", [id, sessionStart])).rows[0];
   return r ? { id: r.id, orgId: r.org_id, email: r.email, name: r.name, role: r.role } : null;
 }
 

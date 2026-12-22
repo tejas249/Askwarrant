@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PRIVATE } from "@/lib/site";
 import { LoginForm } from "@/components/LoginForm";
 import { Logo } from "@/components/Logo";
 import { AccessDemo } from "@/components/landing/Motion";
-import { GoogleLogo, MicrosoftLogo } from "@/components/BrandLogos";
+import { SsoButtons } from "@/components/SsoButtons";
+import { canResetByEmail, canSignUpByEmail } from "@/lib/signup";
 import { enabledProviders, safeNext } from "@/lib/oauth";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Sign in", ...PRIVATE };
 export const dynamic = "force-dynamic";
 
 const ERRORS: Record<string, string> = {
@@ -25,7 +27,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const next = safeNext(typeof q.next === "string" ? q.next : null);
   const providers = enabledProviders();
   const demo = process.env.SHOW_DEMO_ACCOUNTS === "1";
-  const href = (p: string) => `/api/auth/oauth/${p}${next !== "/ask" ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
     <div className="auth">
       <aside className="auth-side">
@@ -44,14 +45,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             {providers.length ? "Use your work account. Your team's workspace is set up the first time anyone from your company signs in." : "Sign in with your email and password."}
           </p>
           {error && <p className="err" role="alert" style={{ margin: "16px 0 0", fontSize: 13.5 }}>{error}</p>}
-          {providers.length > 0 && (
-            <div className="sso">
-              {providers.includes("google") && <a className="btn sso-btn" href={href("google")}><GoogleLogo /> Continue with Google</a>}
-              {providers.includes("microsoft") && <a className="btn sso-btn" href={href("microsoft")}><MicrosoftLogo /> Continue with Microsoft</a>}
-              <div className="sso-or"><span>or sign in with email</span></div>
-            </div>
-          )}
-          <LoginForm demo={demo} next={next} compact={providers.length > 0} />
+          <SsoButtons providers={providers} next={next} divider="or sign in with email" />
+          <LoginForm demo={demo} next={next} compact={providers.length > 0} canReset={canResetByEmail()} />
+          {(canSignUpByEmail() || providers.length > 0) && <p className="auth-alt">New here? <Link className="link" href="/signup">Create an account</Link></p>}
         </div>
       </main>
     </div>

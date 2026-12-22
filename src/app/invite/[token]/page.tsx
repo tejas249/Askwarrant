@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PRIVATE } from "@/lib/site";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { inviteByToken } from "@/lib/team";
@@ -8,7 +9,7 @@ import { GoogleLogo, MicrosoftLogo } from "@/components/BrandLogos";
 import { AcceptInviteForm } from "@/components/AcceptInviteForm";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Join your team" };
+export const metadata: Metadata = { title: "Join your team", ...PRIVATE };
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

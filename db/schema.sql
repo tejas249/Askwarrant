@@ -178,3 +178,21 @@ CREATE TABLE IF NOT EXISTS doc_access (
 );
 CREATE INDEX IF NOT EXISTS doc_access_doc_idx ON doc_access(doc_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS doc_access_user_idx ON doc_access(user_id);
+
+-- ── Email links ──
+-- One-time links sent by email: 'signup' creates an account, 'reset' sets a new password. 'note' is
+-- an email with no link in it, kept only to count how many emails an address was sent.
+-- The link's token is stored hashed, so reading this table doesn't let anyone use a link.
+CREATE TABLE IF NOT EXISTS email_links (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind       text NOT NULL CHECK (kind IN ('signup','reset','note')),
+  email      text NOT NULL,
+  token_hash text UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS email_links_email_idx ON email_links(email, created_at DESC);
+
+-- Sessions begun before this moment are signed out. Set when a password is reset.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_valid_from timestamptz;
