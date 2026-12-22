@@ -39,6 +39,16 @@ Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and/or `MICROSOFT_CLIENT_ID`/`MICR
 - **Existing accounts** are linked by email only when the provider vouches for it (Google `email_verified`; Microsoft `xms_edov`, which needs the optional claim added in the app registration). Otherwise a clashing email is refused rather than linked, so a tenant admin can't take over an account by setting someone else's address.
 - Code: [`src/lib/oauth.ts`](src/lib/oauth.ts) (OIDC code flow with PKCE, state and nonce), [`src/lib/sso.ts`](src/lib/sso.ts) (who joins which org), tests in [`tests/sso.test.ts`](tests/sso.test.ts).
 
+## Team management
+
+Admins get a **Team** page (`/team`):
+
+- **Invite** people by email with a role and groups. The app doesn't send email: each invite has a link (valid 14 days) to copy and send. An invitee joins by signing in with Google/Microsoft as that (verified) email, or by opening the link and choosing a password. A password-invite email stays unverified, so it can't later be claimed by an SSO account with the same address.
+- **Members**: change role, set groups, deactivate/reactivate. Deactivating signs the person out and blocks sign-in but keeps their documents; a workspace always keeps one active admin.
+- **Groups**: create, rename, delete. Deleting a group removes its members' access to documents shared with it.
+
+Code: [`src/lib/team.ts`](src/lib/team.ts), routes under `src/app/api/admin/`, tests in [`tests/team.test.ts`](tests/team.test.ts).
+
 ## Architecture
 
 ```mermaid

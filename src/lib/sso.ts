@@ -1,9 +1,10 @@
 import type { Db } from "./db";
 import { loadUser, type User } from "./auth";
 import type { Profile } from "./oauth";
+import { acceptInvite, pendingInviteFor } from "./team";
 
 export class SsoError extends Error {
-  constructor(public code: "email_in_use", message: string) { super(message); }
+  constructor(public code: "email_in_use" | "deactivated", message: string) { super(message); }
 }
 
 const orgNameFromDomain = (domain: string) => {
@@ -16,7 +17,8 @@ const orgNameFromDomain = (domain: string) => {
  *
  * 1. Known identity -> that user.
  * 2. Verified email matching a user whose email is verified -> link the identity to that user.
- * 3. Otherwise a new user:
+ * 3. Verified email with a pending invite -> a new user in the inviting org, with the invite's role and groups.
+ * 4. Otherwise a new user:
  *    - company account (Google Workspace domain / Microsoft tenant): joins the org that tenant
  *      belongs to as a member, or creates it and becomes its admin if it's the first;
  *    - personal account: gets a workspace of their own, as admin.
@@ -27,7 +29,7 @@ export async function signInWithProfile(db: Db, p: Profile): Promise<{ user: Use
       "SELECT user_id FROM user_identities WHERE provider=$1 AND subject=$2", [p.provider, p.subject])).rows[0];
     if (known) {
       await t.query("UPDATE user_identities SET email=$3 WHERE provider=$1 AND subject=$2", [p.provider, p.subject, p.email]);
-      return { user: (await loadUser(t, known.user_id))!, created: false };
+      return { user: await active(t, known.user_id), created: false };
     }
 
     const existing = (await t.query<{ id: string; email_verified: boolean }>(
@@ -36,8 +38,16 @@ export async function signInWithProfile(db: Db, p: Profile): Promise<{ user: Use
       if (!p.emailVerified || !existing.email_verified) {
         throw new SsoError("email_in_use", "An account with this email already exists. Sign in the way you did before.");
       }
+      const user = await active(t, existing.id);
       await link(t, p, existing.id);
-      return { user: (await loadUser(t, existing.id))!, created: false };
+      return { user, created: false };
+    }
+
+    const invite = p.emailVerified ? await pendingInviteFor(t, p.email) : null;
+    if (invite) {
+      const userId = await acceptInvite(t, invite, { email: p.email, name: p.name, passwordHash: null, emailVerified: true });
+      await link(t, p, userId);
+      return { user: (await loadUser(t, userId))!, created: true };
     }
 
     let orgId: string | undefined;
@@ -66,6 +76,12 @@ export async function signInWithProfile(db: Db, p: Profile): Promise<{ user: Use
     await link(t, p, userId);
     return { user: (await loadUser(t, userId))!, created: true };
   });
+}
+
+async function active(t: Db, userId: string): Promise<User> {
+  const user = await loadUser(t, userId);
+  if (!user) throw new SsoError("deactivated", "Your account has been deactivated. Ask an admin in your workspace to restore it.");
+  return user;
 }
 
 async function link(t: Db, p: Profile, userId: string) {

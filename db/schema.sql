@@ -49,6 +49,26 @@ CREATE TABLE IF NOT EXISTS org_sso (
   PRIMARY KEY (provider, tenant)
 );
 
+-- Deactivated users can't sign in; their documents and history stay.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS deactivated_at timestamptz;
+
+-- Admin invitations. Accepted by signing in with Google/Microsoft as that (verified) email,
+-- or by opening the invite link and setting a password.
+CREATE TABLE IF NOT EXISTS invites (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id      uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  email       text NOT NULL,
+  role        text NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
+  group_ids   uuid[] NOT NULL DEFAULT '{}',
+  token       text NOT NULL UNIQUE,
+  invited_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL,
+  accepted_at timestamptz,
+  accepted_by uuid REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS invites_pending_email_idx ON invites (org_id, lower(email)) WHERE accepted_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS groups (
   id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,

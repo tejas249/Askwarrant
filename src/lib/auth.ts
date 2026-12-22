@@ -41,7 +41,7 @@ export const signSession = (userId: string, ttlSec = 60 * 60 * 24 * 7) => signTo
 export const readSession = (token: string | undefined): string | null => readToken<{ uid: string }>(token)?.uid ?? null;
 
 export async function loadUser(db: Db, id: string): Promise<User | null> {
-  const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1", [id])).rows[0];
+  const r = (await db.query("SELECT id, org_id, email, name, role FROM users WHERE id=$1 AND deactivated_at IS NULL", [id])).rows[0];
   return r ? { id: r.id, orgId: r.org_id, email: r.email, name: r.name, role: r.role } : null;
 }
 

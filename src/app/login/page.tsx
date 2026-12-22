@@ -13,6 +13,7 @@ const ERRORS: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
   expired: "That sign-in link expired. Please try again.",
   email_in_use: "An account with this email already exists. Sign in the way you did before.",
+  deactivated: "Your account has been deactivated. Ask an admin in your workspace to restore it.",
   not_configured: "That sign-in option isn't set up yet.",
   sso_failed: "We couldn't sign you in. Please try again.",
 };
