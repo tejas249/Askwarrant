@@ -486,3 +486,93 @@ select.compact { width: auto; padding: 5px 28px 5px 10px; font-size: 13px; }
 .empty-note { padding: 4px 6px 14px; margin: 0; font-size: 13.5px; }
 .auth-single { grid-template-columns: 1fr; }
 .auth-logo { display: inline-block; margin-bottom: 28px; }
+.auth-logo-mobile { display: none; }
+@media (max-width: 860px) { .auth-logo-mobile { display: inline-block; } }
+
+/* ───────────────────────── Phones ───────────────────────── */
+/* Grid/flex children default to min-width:auto, so one wide child (a table, a long word) widens the
+   whole column past the screen and the phone zooms the page out. Let them shrink instead. */
+.split > *, .hero-grid > *, .faq-wrap > *, .row-head > *, .stats > *, .doc-stats > * { min-width: 0; }
+.suggestions button { white-space: normal; text-align: left; max-width: 100%; }
+
+@media (max-width: 640px) {
+  /* Phones zoom into any field with text under 16px; keep fields at 16px so they don't. */
+  input[type=text], input[type=email], input[type=password], select, textarea, select.compact { font-size: 16px; }
+
+  /* App header: logo mark only, icon tabs with full-size tap targets, sign-out always on screen. */
+  .appnav { padding: 8px 10px 0; }
+  .appnav-in { height: 52px; padding: 0 6px 0 10px; gap: 2px; }
+  .appnav .logo { margin-right: 6px; }
+  .appnav .logo-word { display: none; }
+  .appnav .links { gap: 0; flex: 1; justify-content: center; }
+  .appnav .links a { padding: 0; width: 42px; height: 40px; justify-content: center; }
+  .appnav .who { gap: 4px; }
+  .appnav .who .avatar { display: none; }
+  .appnav .who button.icon { width: 40px; height: 40px; }
+
+  .appmain { padding: 20px 16px 72px; }
+  h1 { font-size: 26px; }
+  h2 { margin-top: 30px; }
+
+  /* Chat */
+  .chat { padding: 20px 16px 0; min-height: calc(100dvh - 64px); }
+  .chat-empty h1 { font-size: 28px; }
+  .suggestions button { padding: 9px 14px; }
+  .turn .q { max-width: 90%; }
+  .composer-wrap { padding: 10px 0 max(14px, env(safe-area-inset-bottom)); }
+  .sources .h { max-width: 140px; }
+  .sources a { padding: 7px 12px 7px 7px; }
+  .sources .more { height: 34px; }
+
+  /* Documents */
+  .row-head { flex-direction: column; align-items: stretch; gap: 14px; }
+  .row-head > button, .row-head > .btn { align-self: flex-start; }
+  .doc-toolbar { flex-direction: column; align-items: stretch; }
+  .doc-toolbar .seg { align-self: flex-start; }
+  .doc-stats div { padding: 14px; }
+  .doc-item { gap: 12px; padding: 14px; }
+
+  /* Admin stats: two per row instead of one tall column. */
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat { padding: 14px; }
+  .stat b { font-size: 22px; }
+
+  /* Tables become one card per row: the lead cell on top, the rest as label/value lines. */
+  .table-card:has(table.stack) { padding: 0; overflow: visible; }
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody { display: block; }
+  table.stack tr { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  table.stack tbody tr:last-child { border-bottom: 0; }
+  table.stack td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; border: 0; text-align: right; min-height: 24px; }
+  table.stack td::before { content: attr(data-label); color: var(--mute); font-size: 12.5px; text-align: left; flex: 0 0 auto; }
+  table.stack td:not([data-label])::before { content: none; }
+  table.stack td.lead { order: -1; display: block; text-align: left; font-weight: 500; margin-bottom: 2px; }
+  table.stack td.empty { display: none; }
+  table.stack td.row-btns { justify-content: flex-start; flex-wrap: wrap; gap: 6px; margin-top: 4px; white-space: normal; }
+  table.stack td.row-btns:empty { display: none; }
+  table.stack td.row-btns > * + * { margin-left: 0; }
+  table.stack td .chips { justify-content: flex-end; }
+  table.stack td .group-edit { width: 100%; text-align: left; }
+  table.stack td .rename { flex-wrap: wrap; }
+  table.stack td .rename input { max-width: none; flex: 1 1 100%; }
+  table.stack td.num { white-space: normal !important; }
+  button.small, .btn.small { padding: 7px 13px; }
+  button.chip { padding: 7px 13px; }
+  .demo-users button { padding: 7px 13px; }
+
+  /* Landing */
+  .container { padding: 0 18px; }
+  .hero { padding-top: 32px; }
+  .hero .lede { font-size: 16.5px; }
+  .section { padding-top: 88px; }
+  .split { padding: 36px 0; }
+  .split-text h3 { font-size: 24px; }
+  .evals td, .evals th { padding: 8px 6px; font-size: 11.5px; }
+  .evals .bar { width: 44px; }
+  .cta-panel { margin-top: 88px; padding: 56px 20px; }
+  .footer .legal { flex-direction: column; gap: 6px; }
+
+  /* Auth */
+  .auth { padding: 0; }
+  .auth-main { padding: 32px 20px; place-items: start center; }
+}

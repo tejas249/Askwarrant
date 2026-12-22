@@ -44,16 +44,16 @@ export default async function Admin() {
       </div>
       <h2>Recent requests</h2>
       <div className="card table-card">
-        <table>
+        <table className="stack">
           <thead><tr><th>When</th><th>User</th><th>Question</th><th>ms</th><th>tokens</th><th>cost</th><th></th><th>trace</th></tr></thead>
           <tbody>
             {recent.map((m: any) => (
               <tr key={m.id}>
-                <td className="num" style={{ whiteSpace: "nowrap", color: "var(--mute)" }}>{new Date(m.created_at).toLocaleString()}</td><td>{m.name}</td>
-                <td>{m.question.slice(0, 70)}{m.refused && <span className="tag" style={{ marginLeft: 6, color: "var(--warn)" }}>IDK</span>}</td>
-                <td className="num">{m.latency_ms}</td><td className="num">{m.tokens_in}/{m.tokens_out}</td><td className="num">${Number(m.cost_usd).toFixed(4)}</td>
-                <td>{m.rating === 1 ? "👍" : m.rating === -1 ? "👎" : ""}</td>
-                <td>{host ? <a href={`${host}/trace/${m.trace_id}`} target="_blank">{m.trace_id.slice(0, 8)}</a> : <code>{m.trace_id.slice(0, 8)}</code>}</td>
+                <td data-label="When" className="num" style={{ whiteSpace: "nowrap", color: "var(--mute)" }}>{new Date(m.created_at).toLocaleString()}</td><td data-label="User">{m.name}</td>
+                <td className="lead">{m.question.slice(0, 70)}{m.refused && <span className="tag" style={{ marginLeft: 6, color: "var(--warn)" }}>IDK</span>}</td>
+                <td data-label="ms" className="num">{m.latency_ms}</td><td data-label="Tokens" className="num">{m.tokens_in}/{m.tokens_out}</td><td data-label="Cost" className="num">${Number(m.cost_usd).toFixed(4)}</td>
+                <td data-label="Rating" className={m.rating ? "" : "empty"}>{m.rating === 1 ? "👍" : m.rating === -1 ? "👎" : ""}</td>
+                <td data-label="Trace">{host ? <a href={`${host}/trace/${m.trace_id}`} target="_blank">{m.trace_id.slice(0, 8)}</a> : <code>{m.trace_id.slice(0, 8)}</code>}</td>
               </tr>
             ))}
           </tbody>

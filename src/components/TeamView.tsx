@@ -49,16 +49,16 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
       {invites.length > 0 && <>
         <h2>Pending invites <span className="count">{invites.length}</span></h2>
         <div className="card table-card">
-          <table>
+          <table className="stack">
             <thead><tr><th>Email</th><th>Role</th><th>Groups</th><th>Invited by</th><th>Expires</th><th></th></tr></thead>
             <tbody>
               {invites.map((i) => (
                 <tr key={i.id}>
-                  <td>{i.email}</td>
-                  <td><span className="tag">{i.role}</span></td>
-                  <td>{i.groupIds.map(groupName).filter(Boolean).join(", ") || <span className="mute">—</span>}</td>
-                  <td className="mute">{i.invitedBy ?? "—"}</td>
-                  <td className="mute num">{fmtDate(i.expiresAt)}</td>
+                  <td className="lead">{i.email}</td>
+                  <td data-label="Role"><span className="tag">{i.role}</span></td>
+                  <td data-label="Groups">{i.groupIds.map(groupName).filter(Boolean).join(", ") || <span className="mute">—</span>}</td>
+                  <td data-label="Invited by" className="mute">{i.invitedBy ?? "—"}</td>
+                  <td data-label="Expires" className="mute num">{fmtDate(i.expiresAt)}</td>
                   <td className="row-btns">
                     <CopyLink token={i.token} />
                     <button className="ghost small" onClick={() => run("DELETE", `/api/admin/invites/${i.id}`, undefined, `Revoke the invite for ${i.email}? The link will stop working.`)}>Revoke</button>
@@ -72,7 +72,7 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
 
       <h2>Members <span className="count">{active.length}</span></h2>
       <div className="card table-card">
-        <table>
+        <table className="stack">
           <thead><tr><th>Person</th><th>Signs in with</th><th>Role</th><th>Groups</th><th></th></tr></thead>
           <tbody>
             {members.map((m) => <MemberRow key={m.id} m={m} me={m.id === me} groups={groups} groupName={groupName} run={run} />)}
@@ -175,11 +175,11 @@ function MemberRow({ m, me, groups, groupName, run }: { m: Member; me: boolean; 
   const url = `/api/admin/members/${m.id}`;
   return (
     <tr className={m.active ? "" : "inactive"}>
-      <td>
+      <td className="lead">
         <div className="person"><b>{m.name}{me && <span className="tag">you</span>}</b><span className="mute">{m.email}</span></div>
       </td>
-      <td>{m.signIn.length ? m.signIn.map((s) => <span key={s} className="tag">{SIGN_IN[s] ?? s}</span>) : <span className="mute">—</span>}</td>
-      <td>
+      <td data-label="Signs in with">{m.signIn.length ? m.signIn.map((s) => <span key={s} className="tag">{SIGN_IN[s] ?? s}</span>) : <span className="mute">—</span>}</td>
+      <td data-label="Role">
         {m.active ? (
           <select aria-label={`Role for ${m.name}`} value={m.role} className="compact"
             onChange={(e) => run("PATCH", url, { role: e.target.value },
@@ -188,7 +188,7 @@ function MemberRow({ m, me, groups, groupName, run }: { m: Member; me: boolean; 
           </select>
         ) : <span className="tag">deactivated</span>}
       </td>
-      <td>
+      <td data-label="Groups">
         {editing ? (
           <div className="group-edit">
             {groups.length ? <GroupPicker groups={groups} value={picked} onChange={setPicked} /> : <span className="mute">Create a group first.</span>}
@@ -235,12 +235,12 @@ function GroupsCard({ groups, run }: { groups: Group[]; run: Run }) {
         <button disabled={!name.trim()}><Plus size={14} /> Create group</button>
       </form>
       {groups.length === 0 ? <p className="mute empty-note">No groups yet. Groups decide who can read which documents.</p> : (
-        <table>
+        <table className="stack">
           <thead><tr><th>Group</th><th>Members</th><th>Documents</th><th></th></tr></thead>
           <tbody>
             {groups.map((g) => (
               <tr key={g.id}>
-                <td>
+                <td className="lead">
                   {renaming === g.id ? (
                     <form className="rename" onSubmit={async (e) => {
                       e.preventDefault();
@@ -253,8 +253,8 @@ function GroupsCard({ groups, run }: { groups: Group[]; run: Run }) {
                     </form>
                   ) : <b>{g.name}</b>}
                 </td>
-                <td className="num">{g.members}</td>
-                <td className="num">{g.docs}</td>
+                <td data-label="Members" className="num">{g.members}</td>
+                <td data-label="Documents" className="num">{g.docs}</td>
                 <td className="row-btns">
                   {renaming !== g.id && <button className="ghost small" onClick={() => { setRenaming(g.id); setDraft(g.name); }}>Rename</button>}
                   <button className="icon ghost" title={`Delete ${g.name}`} aria-label={`Delete ${g.name}`} onClick={() => run("DELETE", `/api/admin/groups/${g.id}`, undefined,

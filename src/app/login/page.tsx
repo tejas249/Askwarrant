@@ -37,6 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </aside>
       <main className="auth-main">
         <div className="auth-box">
+          <Link href="/" className="auth-logo auth-logo-mobile"><Logo /></Link>
           <h1>Sign in</h1>
           <p className="sub" style={{ margin: 0 }}>
             {providers.length ? "Use your work account. Your team's workspace is set up the first time anyone from your company signs in." : "Sign in with your email and password."}
