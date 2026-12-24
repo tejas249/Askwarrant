@@ -98,6 +98,9 @@ export default async function PrivacyPage() {
 
         {emailHost() && <p>Sign-up and password emails are sent through {emailHost()}, which sees your email address and those messages. It doesn&apos;t get your documents or questions.</p>}
 
+        <h2>If you try it without an account</h2>
+        <p>The <Link href="/try" className="link">try-it page</Link> uses a made-up company&apos;s documents. We don&apos;t save the questions you ask there. To write an answer, your question can go to an outside AI service, but only one that says it doesn&apos;t train on it. Your IP address is held in memory for a short time to limit how many questions one visitor can ask.</p>
+
         <h2>Who in your company can see it</h2>
         <ul>
           <li><b>Documents:</b> the owner and the groups it&apos;s shared with. Being an admin doesn&apos;t give access. An admin can add themselves to a group and then read what&apos;s shared with it, and can delete any document. When someone&apos;s account is deleted, an admin can give their documents, private ones included, to another member, who can then read them.</li>

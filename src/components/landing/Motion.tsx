@@ -21,7 +21,8 @@ export function Reveal({ children, delay = 0, className }: { children: React.Rea
   );
 }
 
-export function LandingNav({ signedIn }: { signedIn: boolean }) {
+/** `trying`: the "try it" page itself, where the main button is the next step instead. */
+export function LandingNav({ signedIn, trying }: { signedIn: boolean; trying?: { canSignUp: boolean } }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
@@ -41,8 +42,9 @@ export function LandingNav({ signedIn }: { signedIn: boolean }) {
         </nav>
         <div className="cta">
           {signedIn ? <Link href="/ask" className="btn primary">Open app</Link> : (<>
-            <Link href="/login" className="btn ghost">Sign in</Link>
-            <Link href="/signup" className="btn primary">Get started</Link>
+            <Link href="/login" className={trying && !trying.canSignUp ? "btn" : "btn ghost"}>Sign in</Link>
+            {!trying ? <Link href="/try" className="btn primary">Try it</Link>
+              : trying.canSignUp && <Link href="/signup" className="btn primary">Create an account</Link>}
           </>)}
         </div>
       </div>

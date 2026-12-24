@@ -12,19 +12,19 @@ export interface Doc {
 }
 
 const TYPE: Record<string, { label: string; color: string }> = {
-  pdf: { label: "PDF", color: "#e5484d" },
-  markdown: { label: "MD", color: "#111111" },
-  text: { label: "TXT", color: "#737373" },
+  pdf: { label: "PDF", color: "#c2352b" },
+  markdown: { label: "MD", color: "#2b2a28" },
+  text: { label: "TXT", color: "#625e57" },
 };
 
 function FileIcon({ type }: { type: string }) {
-  const t = TYPE[type] ?? { label: type.slice(0, 3).toUpperCase(), color: "#737373" };
+  const t = TYPE[type] ?? { label: type.slice(0, 3).toUpperCase(), color: "#625e57" };
   return (
     <svg width="34" height="40" viewBox="0 0 34 40" fill="none" aria-hidden="true" className="file-ic">
-      <path d="M4 1.5h17.5L32.5 12.5V36a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 36V4A2.5 2.5 0 0 1 4 1.5Z" fill="#fff" stroke="#e2e2df" />
-      <path d="M21.5 1.5v8.5a2.5 2.5 0 0 0 2.5 2.5h8.5" stroke="#e2e2df" />
-      <rect x="6" y="17" width="16" height="2.5" rx="1.25" fill="#ececea" />
-      <rect x="6" y="22" width="12" height="2.5" rx="1.25" fill="#ececea" />
+      <path d="M4 1.5h17.5L32.5 12.5V36a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 36V4A2.5 2.5 0 0 1 4 1.5Z" fill="#fbf9f6" stroke="#2b2a28" />
+      <path d="M21.5 1.5v8.5a2.5 2.5 0 0 0 2.5 2.5h8.5" stroke="#2b2a28" />
+      <rect x="6" y="17" width="16" height="2.5" rx="1.25" fill="#dfdad1" />
+      <rect x="6" y="22" width="12" height="2.5" rx="1.25" fill="#dfdad1" />
       <rect x="4" y="27.5" width="22" height="9" rx="3" fill={t.color} />
       <text x="15" y="34.4" textAnchor="middle" fontSize="6.6" fontWeight="700" fill="#fff" fontFamily="var(--font-mono)">{t.label}</text>
     </svg>
@@ -117,9 +117,9 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
         {shown.length === 0 && (
           <div className="doc-empty">
             <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <rect x="10" y="8" width="34" height="44" rx="6" fill="#fff" stroke="#e2e2df" />
-              <rect x="20" y="14" width="34" height="44" rx="6" fill="#fff" stroke="#d6d6d3" />
-              <rect x="27" y="24" width="18" height="3" rx="1.5" fill="#ececea" /><rect x="27" y="31" width="20" height="3" rx="1.5" fill="#ececea" /><rect x="27" y="38" width="12" height="3" rx="1.5" fill="#ececea" />
+              <rect x="10" y="8" width="34" height="44" rx="6" fill="#fbf9f6" stroke="#2b2a28" />
+              <rect x="20" y="14" width="34" height="44" rx="6" fill="#fbf9f6" stroke="#2b2a28" />
+              <rect x="27" y="24" width="18" height="3" rx="1.5" fill="#dfdad1" /><rect x="27" y="31" width="20" height="3" rx="1.5" fill="#dfdad1" /><rect x="27" y="38" width="12" height="3" rx="1.5" fill="#dfdad1" />
             </svg>
             <b>{docs.length === 0 ? "No documents yet" : "Nothing matches"}</b>
             <span>{docs.length === 0 ? "Upload a PDF or Markdown file to start asking questions." : "Try a different search or filter."}</span>

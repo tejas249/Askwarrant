@@ -4,7 +4,6 @@ import { PRIVATE } from "@/lib/site";
 import { Logo } from "@/components/Logo";
 import { NavLinks } from "@/components/NavLinks";
 import { SignOut } from "@/components/SignOut";
-import { ScrollState } from "@/components/ScrollState";
 
 export const metadata = PRIVATE;
 
@@ -13,7 +12,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const initials = user.name.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   return (
     <>
-      <ScrollState />
       <header className="appnav"><div className="appnav-in">
         <Link href="/" aria-label="Askwarrant home" className="brand"><Logo size={26} /></Link>
         <NavLinks admin={user.role === "admin"} />

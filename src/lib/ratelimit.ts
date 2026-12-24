@@ -32,6 +32,7 @@ export const LIMITS = {
   emailPerIp: { max: 10, windowMs: 60 * 60_000 },     // sign-up and reset emails
   linkPerIp: { max: 20, windowMs: 15 * 60_000 },       // using such a link
   askPerUser: { max: Number(process.env.ASK_PER_MIN ?? 20), windowMs: 60_000 },
+  tryPerIp: { max: 20, windowMs: 10 * 60_000 },        // public demo
   uploadPerUser: { max: 20, windowMs: 60 * 60_000 },
   exportPerUser: { max: 10, windowMs: 60 * 60_000 },
 } as const;

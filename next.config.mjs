@@ -20,6 +20,8 @@ const csp = [
 const nextConfig = {
   // Native/WASM deps must not be bundled into route handlers.
   serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector","pg", "unpdf"],
+  // Read from disk at run time to set up the public demo.
+  outputFileTracingIncludes: { "/try": ["./evals/fixtures/*.md"], "/api/try": ["./evals/fixtures/*.md"] },
   poweredByHeader: false,
   async headers() {
     return [{

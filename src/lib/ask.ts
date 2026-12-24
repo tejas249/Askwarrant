@@ -6,6 +6,7 @@ import { Trace } from "./trace";
 import { contentTerms } from "./text";
 import { isSupported } from "./gate";
 import { embedAllowed } from "./embed";
+import type { AiPolicy } from "./ai-policy";
 import { getPrivacy, logAccess } from "./privacy";
 
 export const SYSTEM_PROMPT = `You are Askwarrant, an assistant that answers questions strictly from the provided sources.
@@ -66,17 +67,23 @@ export function verifyCitations(answer: string, sources: Source[]): Verification
 
 // ---- Orchestration --------------------------------------------------------------------------
 export type AskEvent =
-  | { type: "sources"; sources: Omit<Source, "content">[] }
+  | { type: "sources"; sources: (Omit<Source, "content"> & { content?: string })[] }
   | { type: "token"; text: string }
   | { type: "done"; messageId: string; traceId: string; refused: boolean; verification: Verification | null;
       latencyMs: number; costUsd: number; answer: string }
   | { type: "error"; message: string };
 
-export interface AskOpts { mode?: Mode; k?: number; rerank?: boolean }
+export interface AskOpts {
+  mode?: Mode; k?: number; rerank?: boolean;
+  /** Stricter setting than the workspace's own, for this question only. */
+  aiPolicy?: AiPolicy;
+  /** The public demo: saves and traces nothing, and sends passages' text, as visitors can't open /sources. */
+  publicDemo?: boolean;
+}
 
 export async function* ask(db: Db, user: User, question: string, opts: AskOpts = {}): AsyncGenerator<AskEvent> {
   const t0 = Date.now();
-  const { aiPolicy } = await getPrivacy(db, user.orgId);
+  const aiPolicy = opts.aiPolicy ?? (await getPrivacy(db, user.orgId)).aiPolicy;
   const trace = new Trace("ask", { userId: user.id, input: question, policy: aiPolicy });
   const llm = getLlm(aiPolicy);
   // If the server's search index uses a service this workspace rules out, search by keywords only.
@@ -86,7 +93,7 @@ export async function* ask(db: Db, user: User, question: string, opts: AskOpts =
     retrieve(db, { orgId: user.orgId, userId: user.id, query: question, k: opts.k, mode, rerank: opts.rerank }), { question });
   const retrievalMs = Date.now() - t0;
   const sources: Source[] = hits.map((h, i) => ({ n: i + 1, chunkId: h.chunkId, docId: h.docId, docTitle: h.docTitle, heading: h.heading, content: h.content }));
-  yield { type: "sources", sources: sources.map(({ content: _c, ...rest }) => rest) };
+  yield { type: "sources", sources: opts.publicDemo ? sources : sources.map(({ content: _c, ...rest }) => rest) };
 
   let answer = "", inTok = 0, outTok = 0, refused = false;
   if (!sources.length || !isSupported(question, hits)) {
@@ -108,6 +115,10 @@ export async function* ask(db: Db, user: User, question: string, opts: AskOpts =
   const latencyMs = Date.now() - t0;
   const citations = verification ? sources.filter((s) => verification.cited.includes(s.n)).map(({ content: _c, ...r }) => r) : [];
   const traceId = trace.id;
+  if (opts.publicDemo) {
+    yield { type: "done", messageId: "", traceId, refused, verification, latencyMs, costUsd: cost, answer };
+    return;
+  }
   const row = (await db.query<{ id: string }>(
     `INSERT INTO messages (org_id,user_id,question,answer,citations,refused,verification,trace_id,model,latency_ms,retrieval_ms,tokens_in,tokens_out,cost_usd)
      VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,

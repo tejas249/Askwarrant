@@ -30,6 +30,14 @@ npm run eval -- --llm=chain --delay=3000   # pace calls to stay under free-tier 
 
 The eval prints `served_by` and fails if any answers fell through to the mock, because those scores wouldn't be comparable. Free-tier limits and model ids change often; check each provider's current docs.
 
+## Trying it without an account
+
+`/try` lets anyone ask questions as three people in a made-up company, and compare the answers. It runs the real search, access rules and model on its own workspace, which is created on first use and can't be signed in to.
+
+- Questions aren't saved or traced, and only go to AI services that don't train on them.
+- Limits: 20 questions per IP every 10 minutes (in memory, so per instance), and `DEMO_ASKS_PER_DAY` (default 200) AI answers a day for everyone together, counted in the database. After that, the built-in answerer takes over.
+- Code: [`src/lib/demo.ts`](src/lib/demo.ts), [`src/content/demo.ts`](src/content/demo.ts), tests in [`tests/demo.test.ts`](tests/demo.test.ts).
+
 ## Open sign-up and password reset
 
 Anyone can create a workspace at `/signup` with Google or Microsoft, or by email. Email needs an SMTP server: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` and `APP_URL`. Without one, `npm run dev` prints the emails to the terminal and production hides both features. `EMAIL_SIGNUP=off` keeps password reset but closes email sign-up.

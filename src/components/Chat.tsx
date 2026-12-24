@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnswerMarkdown } from "./AnswerMarkdown";
+import { streamAnswer } from "./askStream";
 import { motion } from "motion/react";
 import { ArrowRight, ArrowUp, BadgeCheck, CircleHelp, Clock, Coins, Eye, FileText, Plus, ThumbsDown, ThumbsUp, TriangleAlert } from "@/components/icons";
 
-interface Src { n: number; chunkId: string; docTitle: string; heading: string | null }
-interface Verification { ok: boolean; invalid: number[]; unsupported: string[]; uncited: string[] }
-interface Turn {
+export interface Src { n: number; chunkId: string; docTitle: string; heading: string | null; content?: string }
+export interface Verification { ok: boolean; invalid: number[]; unsupported: string[]; uncited: string[] }
+export interface Turn {
   question: string; answer: string; sources: Src[]; done: boolean; refused?: boolean; error?: string;
   messageId?: string; latencyMs?: number; costUsd?: number; verification?: Verification | null; rating?: 1 | -1;
 }
@@ -20,17 +21,23 @@ const SUGGESTIONS = [
   "How much is the home office stipend?",
 ];
 
-function Answer({ turn }: { turn: Turn }) {
+/** `onOpen` shows a cited passage in place, instead of linking to its page. */
+export function Answer({ turn, onOpen }: { turn: Turn; onOpen?: (chunkId: string) => void }) {
   return (
     <div className={"a" + (turn.refused ? " refused" : "")}>
-      <AnswerMarkdown text={turn.answer} sources={turn.sources} />
+      <AnswerMarkdown text={turn.answer} sources={turn.sources} onOpen={onOpen} />
       {!turn.done && turn.answer && <span className="caret" aria-hidden="true" />}
     </div>
   );
 }
 
+function SourceLink({ id, onOpen, className, children }: { id: string; onOpen?: (chunkId: string) => void; className: string; children: React.ReactNode }) {
+  return onOpen ? <button type="button" className={`source ${className}`} onClick={() => onOpen(id)}>{children}</button>
+    : <a href={`/sources/${id}`} target="_blank" className={className}>{children}</a>;
+}
+
 /** Cited sources first; the rest of what retrieval returned folds away. */
-function Sources({ turn }: { turn: Turn }) {
+export function Sources({ turn, onOpen }: { turn: Turn; onOpen?: (chunkId: string) => void }) {
   const [open, setOpen] = useState(false);
   const cited = new Set([...turn.answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
   const used = turn.sources.filter((s) => cited.has(s.n));
@@ -42,9 +49,9 @@ function Sources({ turn }: { turn: Turn }) {
       <ol className="sources">
         {shown.map((s) => (
           <li key={s.chunkId}>
-            <a href={`/sources/${s.chunkId}`} target="_blank" className={cited.has(s.n) ? "" : "dim"}>
+            <SourceLink id={s.chunkId} onOpen={onOpen} className={cited.has(s.n) ? "" : "dim"}>
               <span className="n">{s.n}</span><span className="t">{s.docTitle}</span>{s.heading && <span className="h">{s.heading}</span>}
-            </a>
+            </SourceLink>
           </li>
         ))}
         {used.length > 0 && rest.length > 0 && (
@@ -77,26 +84,14 @@ export function Chat({ docCount, firstName, reviewed, suggest }: { suggest: bool
     setTurns((t) => [...t, { question, answer: "", sources: [], done: false }]);
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" }));
     try {
-      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question }) });
-      if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);  // includes 429 messages
-      const reader = res.body.getReader(); const dec = new TextDecoder();
-      let buf = "", answer = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-          if (!line.trim()) continue;
-          const ev = JSON.parse(line);
-          if (ev.type === "sources") patch(i, { sources: ev.sources });
-          else if (ev.type === "token") { answer += ev.text; patch(i, { answer }); }
-          else if (ev.type === "done") patch(i, { done: true, refused: ev.refused, messageId: ev.messageId, latencyMs: ev.latencyMs, costUsd: ev.costUsd, verification: ev.verification });
-          else if (ev.type === "error") patch(i, { error: ev.message, done: true });
-        }
+      let answer = "";
+      await streamAnswer("/api/ask", { question }, (ev) => {
+        if (ev.type === "sources") patch(i, { sources: ev.sources });
+        else if (ev.type === "token") { answer += ev.text; patch(i, { answer }); }
+        else if (ev.type === "done") patch(i, { done: true, refused: ev.refused, messageId: ev.messageId, latencyMs: ev.latencyMs, costUsd: ev.costUsd, verification: ev.verification });
+        else if (ev.type === "error") patch(i, { error: ev.message, done: true });
         endRef.current?.scrollIntoView({ block: "end" });
-      }
+      });
     } catch (err) {
       patch(i, { error: err instanceof Error ? err.message : "failed", done: true });
     } finally { setBusy(false); inputRef.current?.focus(); }
@@ -152,17 +147,17 @@ export function Chat({ docCount, firstName, reviewed, suggest }: { suggest: bool
       <div ref={endRef} />
 
       <div className="composer-wrap">
-        <form className="glass" onSubmit={(e) => { e.preventDefault(); ask(q.trim()); }}>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); ask(q.trim()); }}>
           <textarea
             ref={inputRef} rows={1} value={q} autoFocus aria-label="Question"
             placeholder="Ask anything about your documents…"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(q.trim()); } }}
           />
-          <div className="glass-bar">
-            <Link href="/documents" className="glass-chip icon-only" title="Upload a document" aria-label="Upload a document"><Plus size={17} /></Link>
-            <Link href="/documents" className="glass-chip" title="Documents you can read"><FileText size={14} /> {docCount} document{docCount === 1 ? "" : "s"}</Link>
-            <span className="glass-hint">Enter to send · Shift + Enter for a new line</span>
+          <div className="composer-bar">
+            <Link href="/documents" className="composer-chip icon-only" title="Upload a document" aria-label="Upload a document"><Plus size={17} /></Link>
+            <Link href="/documents" className="composer-chip" title="Documents you can read"><FileText size={14} /> {docCount} document{docCount === 1 ? "" : "s"}</Link>
+            <span className="composer-hint">Enter to send · Shift + Enter for a new line</span>
             <button className="send" disabled={busy || q.trim().length < 3} aria-label="Send">
               {busy ? <span className="spin" /> : <ArrowUp size={19} />}
             </button>

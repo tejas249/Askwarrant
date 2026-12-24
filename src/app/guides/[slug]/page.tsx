@@ -57,7 +57,7 @@ export default async function GuidePage({ params }: Props) {
           {g.sections.map((s) => <section key={s.heading}><h2>{s.heading}</h2>{s.body.map((b, i) => <Part key={i} b={b} />)}</section>)}
           {g.links && <section><h2>Sources</h2><ul>{g.links.map((l) => <li key={l.href}><a className="link" href={l.href}>{l.label}</a></li>)}</ul></section>}
         </article>
-        <div className="card guide-cta"><p><b>Askwarrant</b> answers questions from your documents, shows its sources, and only uses what each person may read.</p><Link href="/#product" className="btn primary">See how it works <ArrowRight size={15} /></Link></div>
+        <div className="card guide-cta"><p><b>Askwarrant</b> answers questions from your documents, shows its sources, and only uses what each person may read.</p><Link href="/try" className="btn primary">Try it now <ArrowRight size={15} /></Link></div>
         <h2>More guides</h2>
         <ul>{GUIDES.filter((x) => x !== g).map((x) => <li key={x.slug}><Link className="link" href={`/guides/${x.slug}`}>{x.heading}</Link></li>)}</ul>
       </main>

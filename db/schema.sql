@@ -196,3 +196,10 @@ CREATE INDEX IF NOT EXISTS email_links_email_idx ON email_links(email, created_a
 
 -- Sessions begun before this moment are signed out. Set when a password is reset.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_valid_from timestamptz;
+
+-- ── Public demo ──
+-- Questions asked on /try each day (a count only), so visitors can't use up the AI quota.
+CREATE TABLE IF NOT EXISTS demo_usage (
+  day date PRIMARY KEY,
+  n   int NOT NULL
+);

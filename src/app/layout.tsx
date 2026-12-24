@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Figtree, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const sans = Figtree({ subsets: ["latin"], variable: "--font-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: { default: "Askwarrant: AI answers from your company documents", template: "%s · Askwarrant" },
   description: "Permission-aware document Q&A. Every answer is cited, every source respects access rules, and it says “I don't know” when it should.",
 };
-export const viewport: Viewport = { colorScheme: "light", themeColor: "#ffffff" };
+export const viewport: Viewport = { colorScheme: "light", themeColor: "#f5f2ed" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

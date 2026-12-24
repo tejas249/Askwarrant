@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PRIVATE } from "@/lib/site";
 import { LoginForm } from "@/components/LoginForm";
-import { Logo } from "@/components/Logo";
-import { AccessDemo } from "@/components/landing/Motion";
+import { AuthShell } from "@/components/AuthShell";
 import { SsoButtons } from "@/components/SsoButtons";
 import { canResetByEmail, canSignUpByEmail } from "@/lib/signup";
 import { enabledProviders, safeNext } from "@/lib/oauth";
@@ -28,28 +27,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const providers = enabledProviders();
   const demo = process.env.SHOW_DEMO_ACCOUNTS === "1";
   return (
-    <div className="auth">
-      <aside className="auth-side">
-        <Link href="/"><Logo /></Link>
-        <div style={{ display: "grid", placeItems: "center" }}><AccessDemo /></div>
-        <div>
-          <h2>Same question, different people, different answers.</h2>
-          <p>Every answer is limited to the documents the person asking is allowed to read.</p>
-        </div>
-      </aside>
-      <main className="auth-main">
-        <div className="auth-box">
-          <Link href="/" className="auth-logo auth-logo-mobile"><Logo /></Link>
-          <h1>Sign in</h1>
-          <p className="sub" style={{ margin: 0 }}>
-            {providers.length ? "Use your work account. Your team's workspace is set up the first time anyone from your company signs in." : "Sign in with your email and password."}
-          </p>
-          {error && <p className="err" role="alert" style={{ margin: "16px 0 0", fontSize: 13.5 }}>{error}</p>}
-          <SsoButtons providers={providers} next={next} divider="or sign in with email" />
-          <LoginForm demo={demo} next={next} compact={providers.length > 0} canReset={canResetByEmail()} />
-          {(canSignUpByEmail() || providers.length > 0) && <p className="auth-alt">New here? <Link className="link" href="/signup">Create an account</Link></p>}
-        </div>
-      </main>
-    </div>
+    <AuthShell showcase>
+      <h1>Sign in</h1>
+      <p className="sub" style={{ margin: 0 }}>
+        {providers.length ? "Use your work account. Your team's workspace is set up the first time anyone from your company signs in." : "Sign in with your email and password."}
+      </p>
+      {error && <p className="err" role="alert" style={{ margin: "16px 0 0", fontSize: 13.5 }}>{error}</p>}
+      <SsoButtons providers={providers} next={next} divider="or sign in with email" />
+      <LoginForm demo={demo} next={next} compact={providers.length > 0} canReset={canResetByEmail()} />
+      {(canSignUpByEmail() || providers.length > 0) && <p className="auth-alt">New here? <Link className="link" href="/signup">Create an account</Link></p>}
+      <p className="auth-alt">Just looking? <Link className="link" href="/try">Try it without an account</Link></p>
+    </AuthShell>
   );
 }
