@@ -279,3 +279,10 @@ CREATE TABLE IF NOT EXISTS upload_parts (
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS external_id text;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS external_version text;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS external_url text;
+
+-- ── Rate limits ── (keys are hashed; see src/lib/ratelimit.ts)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key      text PRIMARY KEY,
+  count    int NOT NULL,
+  reset_at timestamptz NOT NULL
+);

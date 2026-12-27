@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   if (!canSignUpByEmail()) return NextResponse.json({ error: "This isn't available here." }, { status: 404 });
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
-  const rl = hit(`email:${clientIp(req)}`, LIMITS.emailPerIp);
+  const rl = await hit(await getDb(), `email:${clientIp(req)}`, LIMITS.emailPerIp);
   if (!rl.ok) return tooMany(rl, "requests");
   return handle(async () => requestSignup(await getDb(), b.data.email));
 }

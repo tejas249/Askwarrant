@@ -13,7 +13,7 @@ const Body = z.object({ token: z.string().min(10).max(100), password: z.string()
 export async function POST(req: Request) {
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "Please check the form and try again." }, { status: 400 });
-  const rl = hit(`link:${clientIp(req)}`, LIMITS.linkPerIp);
+  const rl = await hit(await getDb(), `link:${clientIp(req)}`, LIMITS.linkPerIp);
   if (!rl.ok) return tooMany(rl, "attempts");
   try {
     const db = await getDb();

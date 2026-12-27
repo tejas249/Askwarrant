@@ -13,7 +13,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   const a = await apiUser();
   if ("error" in a) return a.error;
-  const v = hit(`upload:${a.user.id}`, LIMITS.uploadPerUser);
+  const v = await hit(a.db, `upload:${a.user.id}`, LIMITS.uploadPerUser);
   if (!v.ok) return tooMany(v, "uploads");
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "bad request" }, { status: 400 });

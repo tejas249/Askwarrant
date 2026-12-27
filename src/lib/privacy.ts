@@ -57,6 +57,7 @@ export async function purgeExpired(db: Db): Promise<number> {
   await db.query("DELETE FROM doc_access WHERE created_at < now() - make_interval(days => $1)", [ACCESS_LOG_DAYS]);
   await db.query("DELETE FROM uploads WHERE created_at < now() - interval '1 day'");
   await db.query("DELETE FROM email_links WHERE expires_at < now()");
+  await db.query("DELETE FROM rate_limits WHERE reset_at < now()");
   return r.rows.length;
 }
 

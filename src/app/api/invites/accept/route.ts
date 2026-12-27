@@ -11,7 +11,7 @@ const Body = z.object({ token: z.string().min(10).max(100), name: z.string().max
 export async function POST(req: Request) {
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
-  const rl = hit(`invite:${clientIp(req)}`, LIMITS.loginFailures);
+  const rl = await hit(await getDb(), `invite:${clientIp(req)}`, LIMITS.loginFailures);
   if (!rl.ok) return tooMany(rl, "attempts");
   try {
     const user = await acceptInviteWithPassword(await getDb(), b.data.token, b.data.name, b.data.password);

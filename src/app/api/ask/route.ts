@@ -11,7 +11,7 @@ const Body = z.object({ question: z.string().trim().min(3).max(1000), conversati
 export async function POST(req: Request) {
   const a = await apiUser();
   if ("error" in a) return a.error;
-  const v = hit(`ask:${a.user.id}`, LIMITS.askPerUser);
+  const v = await hit(a.db, `ask:${a.user.id}`, LIMITS.askPerUser);
   if (!v.ok) return tooMany(v, "questions");
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "question must be 3-1000 characters" }, { status: 400 });

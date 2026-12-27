@@ -20,7 +20,7 @@ export async function listDocuments(db: Db, user: User) {
 }
 
 export async function addDocument(req: Request, db: Db, user: User) {
-  const v = hit(`upload:${user.id}`, LIMITS.uploadPerUser);
+  const v = await hit(db, `upload:${user.id}`, LIMITS.uploadPerUser);
   if (!v.ok) return tooMany(v, "uploads");
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");

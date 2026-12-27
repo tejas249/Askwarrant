@@ -12,7 +12,7 @@ const Body = z.object({ question: z.string().trim().min(3).max(300), as: z.enum(
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Questions here can be 3 to 300 characters." }, { status: 400 });
-  const v = hit(`try:${clientIp(req)}`, LIMITS.tryPerIp);
+  const v = await hit(await getDb(), `try:${clientIp(req)}`, LIMITS.tryPerIp);
   if (!v.ok) return tooMany(v, "questions");
 
   const enc = new TextEncoder();

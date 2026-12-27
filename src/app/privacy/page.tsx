@@ -99,7 +99,7 @@ export default async function PrivacyPage() {
         {emailHost() && <p>Sign-up and password emails are sent through {emailHost()}, which sees your email address and those messages. It doesn&apos;t get your documents or questions.</p>}
 
         <h2>If you try it without an account</h2>
-        <p>The <Link href="/try" className="link">try-it page</Link> uses a made-up company&apos;s documents. We don&apos;t save the questions you ask there. To write an answer, your question can go to an outside AI service, but only one that says it doesn&apos;t train on it. Your IP address is held in memory for a short time to limit how many questions one visitor can ask.</p>
+        <p>The <Link href="/try" className="link">try-it page</Link> uses a made-up company&apos;s documents. We don&apos;t save the questions you ask there. To write an answer, your question can go to an outside AI service, but only one that says it doesn&apos;t train on it. To limit how many questions one visitor can ask, we keep a scrambled (hashed) form of your IP address for a short time, never the address itself.</p>
 
         <h2>Who in your company can see it</h2>
         <ul>

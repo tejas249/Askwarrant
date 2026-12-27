@@ -4,10 +4,9 @@ import { DEMO_ORG_ID, demoUser, withinDemoBudget } from "../src/lib/demo";
 import { DEMO_DOCS, DEMO_PEOPLE, DEMO_QUESTIONS, demoCanRead } from "../src/content/demo";
 import { readableDocIds } from "../src/lib/retrieve";
 import { login } from "../src/lib/auth";
-import { resetAll } from "../src/lib/ratelimit";
 import { POST } from "../src/app/api/try/route";
 
-beforeEach(() => { vi.stubEnv("LLM_PROVIDER", "mock"); vi.stubEnv("EMBED_PROVIDER", undefined); resetAll(); });
+beforeEach(() => { vi.stubEnv("LLM_PROVIDER", "mock"); vi.stubEnv("EMBED_PROVIDER", undefined); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 const post = (body: unknown, ip = "1.1.1.1") => POST(new Request("http://localhost/api/try", {

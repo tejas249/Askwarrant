@@ -1,31 +1,29 @@
-/**
- * Fixed-window counters, in memory. Good enough to stop a script hammering login or burning a
- * free-tier LLM quota; NOT shared across serverless instances or restarts. For a multi-instance
- * deployment, back `hit()` with Redis/Postgres (the interface is one function).
- */
-interface Win { count: number; resetAt: number }
-const buckets = new Map<string, Win>();
+import crypto from "node:crypto";
+import type { Db } from "./db";
+import { config } from "./config";
 
+/**
+ * Fixed-window counters, kept in the database so every server shares them. Keys hold IP and email
+ * addresses, so only a keyed hash of each is stored, and it's deleted soon after its window ends.
+ */
 export interface Limit { max: number; windowMs: number }
 export interface Verdict { ok: boolean; remaining: number; retryAfterSec: number }
 
-export function hit(key: string, limit: Limit, now = Date.now()): Verdict {
-  if (buckets.size > 10_000) for (const [k, w] of buckets) if (w.resetAt <= now) buckets.delete(k);
-  let w = buckets.get(key);
-  if (!w || w.resetAt <= now) { w = { count: 0, resetAt: now + limit.windowMs }; buckets.set(key, w); }
-  w.count++;
-  return { ok: w.count <= limit.max, remaining: Math.max(0, limit.max - w.count), retryAfterSec: Math.ceil((w.resetAt - now) / 1000) };
+const hashed = (key: string) => crypto.createHmac("sha256", config.authSecret).update(`limit:${key}`).digest("base64url");
+
+/** Counts one use. A single statement, so parallel requests can't slip past the limit. */
+export async function hit(db: Db, key: string, limit: Limit, now = Date.now()): Promise<Verdict> {
+  const r = (await db.query<{ count: number; reset_at: string | Date }>(
+    `INSERT INTO rate_limits AS l (key, count, reset_at) VALUES ($1, 1, to_timestamp($3::float8/1000))
+     ON CONFLICT (key) DO UPDATE SET
+       count = CASE WHEN l.reset_at <= to_timestamp($2::float8/1000) THEN 1 ELSE l.count + 1 END,
+       reset_at = CASE WHEN l.reset_at <= to_timestamp($2::float8/1000) THEN EXCLUDED.reset_at ELSE l.reset_at END
+     RETURNING count, reset_at`, [hashed(key), now, now + limit.windowMs])).rows[0];
+  return { ok: r.count <= limit.max, remaining: Math.max(0, limit.max - r.count), retryAfterSec: Math.max(1, Math.ceil((new Date(r.reset_at).getTime() - now) / 1000)) };
 }
 
-/** Peek without counting (used so only FAILED logins consume the budget). */
-export function blocked(key: string, limit: Limit, now = Date.now()): Verdict {
-  const w = buckets.get(key);
-  if (!w || w.resetAt <= now) return { ok: true, remaining: limit.max, retryAfterSec: 0 };
-  return { ok: w.count < limit.max, remaining: Math.max(0, limit.max - w.count), retryAfterSec: Math.ceil((w.resetAt - now) / 1000) };
-}
-
-export const clear = (key: string) => buckets.delete(key);
-export const resetAll = () => buckets.clear();
+/** Forgets the count, for example after a correct password. */
+export const clear = async (db: Db, key: string): Promise<void> => { await db.query("DELETE FROM rate_limits WHERE key=$1", [hashed(key)]); };
 
 export const LIMITS = {
   loginFailures: { max: 5, windowMs: 15 * 60_000 },   // per email+ip
@@ -35,6 +33,7 @@ export const LIMITS = {
   tryPerIp: { max: 20, windowMs: 10 * 60_000 },        // public demo
   uploadPerUser: { max: 100, windowMs: 60 * 60_000 },
   exportPerUser: { max: 10, windowMs: 60 * 60_000 },
+  inviteMailPerOrg: { max: 100, windowMs: 24 * 60 * 60_000 },
 } as const;
 
 export const clientIp = (req: Request) =>

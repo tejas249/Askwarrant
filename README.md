@@ -35,7 +35,7 @@ The eval prints `served_by` and fails if any answers fell through to the mock, b
 `/try` lets anyone ask questions as three people in a made-up company, and compare the answers. It runs the real search, access rules and model on its own workspace, which is created on first use and can't be signed in to.
 
 - Questions aren't saved or traced, and only go to AI services that don't train on them.
-- Limits: 20 questions per IP every 10 minutes (in memory, so per instance), and `DEMO_ASKS_PER_DAY` (default 200) AI answers a day for everyone together, counted in the database. After that, the built-in answerer takes over.
+- Limits: 20 questions per IP every 10 minutes, and `DEMO_ASKS_PER_DAY` (default 200) AI answers a day for everyone together, counted in the database. After that, the built-in answerer takes over.
 - Code: [`src/lib/demo.ts`](src/lib/demo.ts), [`src/content/demo.ts`](src/content/demo.ts), tests in [`tests/demo.test.ts`](tests/demo.test.ts).
 
 ## Open sign-up and password reset
@@ -46,7 +46,7 @@ Anyone can create a workspace at `/signup` with Google or Microsoft, or by email
 - **Pages don't reveal who has an account.** The reply is the same either way and one email is always sent; only the email says which.
 - **An invited person** is offered the workspace that invited them, or can create their own.
 - **A reset** signs the account out everywhere else. Accounts that only use Google or Microsoft aren't given a password.
-- **Limits:** 4 emails an hour per address (in the database) and 10 per IP (in memory, so per instance).
+- **Limits:** 4 emails an hour per address (in the database) and 10 per IP.
 - Code: [`src/lib/signup.ts`](src/lib/signup.ts), [`src/lib/mail.ts`](src/lib/mail.ts), tests in [`tests/signup.test.ts`](tests/signup.test.ts).
 
 ## Sign in with Google or Microsoft
@@ -138,7 +138,7 @@ Current offline baseline (mock answerer, local embeddings): recall@5 1.00, answe
 - **Real-model run exposed three things the mock hid.** The model cited with full-width brackets `【1】` (breaking links and verification; now normalised to `[1]`); the scorer was too strict about "three years" / "$1.2 million" / Unicode hyphens (now tolerant, with `a|b` alternatives in `contains`); and the free Groq tier caps at 8,000 tokens/min and 100 requests/day, so evals pace and wait out short 429s (`LLM_RETRY_MAX_WAIT_S`, eval only). Groq full-set result (strict gate): recall@5 1.00, correctness 0.90 before the scorer fix (5 of the 5 "failures" were scoring), IDK 1.00, citations 1.00, 0 leaks, 0 injection failures. No Groq baseline is stored yet.
 - **Hybrid earns its keep on the hard set** (15 cases, so directional): recall@5 is 0.87 hybrid, 0.80 lexical-only, 0.67 vector-only. On the easy set all three score 1.00, which is why the easy set can't tell them apart. The vector side here is the hashing embedder; real embeddings should change this.
 - **`ops-007`, debugged with `npm run explain`.** "When is the weekly maintenance window?" returned a sentence about *announcing* maintenance instead of "Maintenance happens on Tuesdays 06:00-08:00". Retrieval was right (the chunk was rank 1 on both vector and lexical lists), so it's a selection problem: the offline answerer scores sentences by word overlap, and the question's word "window" matches the wrong sentence while the right one says "maintenance" only. The verifier still reported `ok: true`, which is the useful lesson: it checks that a claim is *supported by* its cited source, not that it *answers the question*. Caveat: this was the extractive mock, not a real model, and I debugged it with the local explain tool rather than Langfuse.
-- **Abuse protection.** Login counts failures per email+IP (5 per 15 min, then 429, and the correct password is also refused until the window ends), `/api/ask` allows 20/min per user (`ASK_PER_MIN`), uploads 20/hour. Checked against a running server. These limits are in memory, so per instance: use Redis/Postgres before running several instances.
+- **Abuse protection.** Login counts failures per email+IP (5 per 15 min, then 429, and the correct password is also refused until the window ends), `/api/ask` allows 20/min per user (`ASK_PER_MIN`), uploads 100/hour. The counts are in Postgres, so they hold across servers; keys are hashed, so no IP or email address is stored.
 - **The production database driver had no test.** Everything ran on PGlite directly, so the `pg` Pool/transaction path was unexercised. `tests/pg-driver.test.ts` now serves a seeded database over the Postgres wire protocol and drives retrieval, the ask pipeline, transaction commit and rollback through `pg`. It's PGlite behind the socket, not a real Postgres server, so connection-pool behaviour under load is still untested.
 
 - **FastAPI service crashed after ~5 identical queries** (`DuplicatePreparedStatement`). psycopg auto-prepares a statement after five uses, and pooled/multiplexed Postgres endpoints (PgBouncer transaction mode, serverless poolers, the test wire server) share one backend across clients. Found only when the golden set grew and the service-backed eval hit the threshold. Fixed with `prepare_threshold=None`; `test_repeated_concurrent_queries...` fails without it.
