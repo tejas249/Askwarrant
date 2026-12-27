@@ -11,6 +11,7 @@ import { emailHost } from "@/lib/mail";
 import { enabledProviders } from "@/lib/oauth";
 import { summarize, uniqueServices } from "@/lib/ai-policy";
 import { config } from "@/lib/config";
+import { billingEnabled } from "@/lib/billing";
 import { pageMeta } from "@/lib/site";
 import baseline from "../../../evals/baseline.json";
 import golden from "../../../evals/golden.json";
@@ -63,6 +64,7 @@ export default async function PrivacyPage() {
                 {p?.historyDays ? `${p.historyDays} days, or sooner if you delete them` : p ? "You delete them" : "You delete them, or 30 or 90 days if your workspace chooses"}</td></tr>
               <tr><td className="lead">Who read each document, without what they asked</td><td data-label="Kept until">One year, or when the document is deleted</td></tr>
               <tr><td className="lead">Your name, email, role and groups. Passwords are stored scrambled (hashed), never as typed.</td><td data-label="Kept until">You or an admin deletes your account</td></tr>
+              <tr><td className="lead">Changes to people, groups, settings and connected apps, with the name of who made them</td><td data-label="Kept until">One year, even if their account is deleted</td></tr>
               <tr><td className="lead">Your email address, when you ask for a sign-up or password link</td><td data-label="Kept until">About a day</td></tr>
             </tbody>
           </table>
@@ -97,6 +99,9 @@ export default async function PrivacyPage() {
         {sso.length > 0 && <p>If you sign in with {sso.join(" or ")}, they tell us your name and email. We don&apos;t send them your documents or questions.</p>}
 
         {emailHost() && <p>Invite, sign-up and password emails are sent through {emailHost()}, which sees your email address and those messages. It doesn&apos;t get your documents or questions.</p>}
+
+        <p>If you connect Notion, Slack or Google Drive, we copy what you chose from there into your documents. The key that lets us read it is stored encrypted, and deleted when you disconnect. We don&apos;t send your documents or questions to them.</p>
+        {billingEnabled() && <p>Payments are handled by Stripe, which sees the email address of the admin who pays and their card. We never see card details.</p>}
 
         <h2>If you try it without an account</h2>
         <p>The <Link href="/try" className="link">try-it page</Link> uses a made-up company&apos;s documents. We don&apos;t save the questions you ask there. To write an answer, your question can go to an outside AI service, but only one that says it doesn&apos;t train on it. To limit how many questions one visitor can ask, we keep a scrambled (hashed) form of your IP address for a short time, never the address itself.</p>

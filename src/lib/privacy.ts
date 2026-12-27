@@ -2,6 +2,7 @@ import type { Db } from "./db";
 import type { SignInMethod, User } from "./auth";
 import type { AiPolicy } from "./ai-policy";
 import { TeamError, withoutSso } from "./team";
+import { audit, AUDIT_DAYS } from "./audit";
 
 /** Workspace privacy settings, people's control over their own data, and the document access log. */
 
@@ -40,6 +41,13 @@ export async function updatePrivacy(db: Db, admin: User, via: SignInMethod, c: P
     // Turning review on never exposes questions people asked while it was off.
     if (c.questionReview === true) await t.query("UPDATE orgs SET question_review_since=coalesce(question_review_since, now()) WHERE id=$1", [admin.orgId]);
     if (c.questionReview === false) await t.query("UPDATE orgs SET question_review_since=NULL WHERE id=$1", [admin.orgId]);
+    const said = [
+      c.aiPolicy && `AI: ${{ any: "any set up here", no_training: "only without training", local: "only our own servers" }[c.aiPolicy]}`,
+      c.historyDays !== undefined && `Question history: ${c.historyDays ? `${c.historyDays} days` : "kept"}`,
+      c.questionReview !== undefined && `Question review: ${c.questionReview ? "on" : "off"}`,
+      c.adminsRequireSso !== undefined && `Admins must use Google or Microsoft: ${c.adminsRequireSso ? "on" : "off"}`,
+    ].filter(Boolean);
+    if (said.length) await audit(t, admin, "settings.changed", said.join(", "));
   });
   if (c.historyDays) await purgeExpired(db);
 }
@@ -55,6 +63,7 @@ export async function purgeExpired(db: Db): Promise<number> {
   // Chats are only as old as their newest question, and empty ones have nothing left to show.
   await db.query("DELETE FROM conversations c WHERE c.updated_at < now() - interval '1 hour' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id)");
   await db.query("DELETE FROM doc_access WHERE created_at < now() - make_interval(days => $1)", [ACCESS_LOG_DAYS]);
+  await db.query("DELETE FROM audit_log WHERE created_at < now() - make_interval(days => $1)", [AUDIT_DAYS]);
   await db.query("DELETE FROM uploads WHERE created_at < now() - interval '1 day'");
   await db.query("DELETE FROM email_links WHERE expires_at < now()");
   await db.query("DELETE FROM rate_limits WHERE reset_at < now()");

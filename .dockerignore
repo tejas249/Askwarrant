@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+.next
+.data
+.env*
+!.env.example
+node_modules
+retrieval-service
+tests
+*.tsbuildinfo

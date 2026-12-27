@@ -1,10 +1,12 @@
 import type { Db } from "./db";
 import { loadUser, type User } from "./auth";
 import type { Profile } from "./oauth";
+import { audit } from "./audit";
+import { requireRoom } from "./billing";
 import { acceptInvite, pendingInviteFor } from "./team";
 
 export class SsoError extends Error {
-  constructor(public code: "email_in_use" | "deactivated", message: string) { super(message); }
+  constructor(public code: "email_in_use" | "deactivated" | "workspace_full", message: string) { super(message); }
 }
 
 const orgNameFromDomain = (domain: string) => {
@@ -65,6 +67,7 @@ export async function signInWithProfile(db: Db, p: Profile): Promise<{ user: Use
         orgId = (await t.query<{ org_id: string }>(
           "SELECT org_id FROM org_sso WHERE provider=$1 AND tenant=$2", [p.provider, p.tenant])).rows[0].org_id;
         role = "member";
+        try { await requireRoom(t, orgId!, "people"); } catch { throw new SsoError("workspace_full", "Your company's workspace is full."); }
       }
     } else {
       orgId = (await t.query<{ id: string }>("INSERT INTO orgs (name) VALUES ($1) RETURNING id", [`${p.name}'s workspace`])).rows[0].id;
@@ -74,6 +77,7 @@ export async function signInWithProfile(db: Db, p: Profile): Promise<{ user: Use
       `INSERT INTO users (org_id, email, name, password_hash, role, email_verified)
        VALUES ($1,$2,$3,NULL,$4,$5) RETURNING id`, [orgId, p.email, p.name, role, p.emailVerified])).rows[0].id;
     await link(t, p, userId);
+    if (role === "member") await audit(t, { orgId: orgId!, name: p.name }, "member.joined", `${p.email} as member, through the company's sign-in`);
     return { user: (await loadUser(t, userId))!, created: true };
   });
 }

@@ -41,7 +41,7 @@ export default async function Admin() {
         <div>
           <div className="eyebrow"><BarChart3 size={14} /> Insights</div>
           <h1>Admin</h1>
-          <p className="sub">Usage, latency, cost and feedback for your organisation.</p>
+          <p className="sub">Usage, latency, cost and feedback for your organisation. <Link href="/admin/log" className="link">Activity log</Link></p>
         </div>
       </div>
       <div className="stats">

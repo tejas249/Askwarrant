@@ -85,3 +85,12 @@ export async function uploadStatus(db: Db, user: User, id: string): Promise<Uplo
   if (old && r.attempts >= MAX_ATTEMPTS) return { status: "failed", result: null, error: "This file took too long to read. Try splitting it into smaller files.", stuck: false };
   return { status: r.status, result: r.result, error: r.error, stuck: old };
 }
+
+/** Uploads whose server stopped before reading them, for the daily job. */
+export async function resumeUploads(db: Db): Promise<number> {
+  const rows = (await db.query<{ id: string }>(
+    `SELECT id FROM uploads WHERE attempts < $1 AND (status='queued' AND created_at < now() - interval '3 minutes' OR status='working' AND started_at < now() - interval '3 minutes')
+     ORDER BY created_at LIMIT 5`, [MAX_ATTEMPTS])).rows;
+  for (const r of rows) await processUpload(db, r.id);
+  return rows.length;
+}

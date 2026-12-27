@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import type { Db } from "./db";
 import { hashPassword, loadUser, type User } from "./auth";
+import { audit } from "./audit";
+import { requireRoom } from "./billing";
 
 /** Admin-side team management: invites, members, groups. Every function is scoped to one org. */
 
@@ -90,19 +92,24 @@ export async function createInvites(db: Db, admin: User, emails: string[], role:
     if (!EMAIL.test(raw)) { out.push({ email: raw, status: "invalid" }); continue; }
     const user = (await db.query<{ org_id: string }>("SELECT org_id FROM users WHERE lower(email)=$1", [raw])).rows[0];
     if (user) { out.push({ email: raw, status: user.org_id === admin.orgId ? "already_member" : "other_workspace" }); continue; }
+    const pending = (await db.query("SELECT 1 FROM invites WHERE org_id=$1 AND lower(email)=$2 AND accepted_at IS NULL AND expires_at > now()", [admin.orgId, raw])).rows.length > 0;
+    if (!pending) await requireRoom(db, admin.orgId, "people");
     await db.query(
       `INSERT INTO invites (org_id, email, role, group_ids, token, invited_by, expires_at)
        VALUES ($1,$2,$3,$4::uuid[],$5,$6, now() + make_interval(days => $7))
        ON CONFLICT (org_id, lower(email)) WHERE accepted_at IS NULL
        DO UPDATE SET role=EXCLUDED.role, group_ids=EXCLUDED.group_ids, invited_by=EXCLUDED.invited_by, expires_at=EXCLUDED.expires_at`,
       [admin.orgId, raw, role, groups, crypto.randomBytes(24).toString("base64url"), admin.id, INVITE_TTL_DAYS]);
+    await audit(db, admin, "invite.sent", `${raw} as ${role}`);
     out.push({ email: raw, status: "invited" });
   }
   return out;
 }
 
-export async function revokeInvite(db: Db, orgId: string, id: string): Promise<boolean> {
-  return (await db.query("DELETE FROM invites WHERE id=$1 AND org_id=$2 AND accepted_at IS NULL RETURNING id", [id, orgId])).rows.length > 0;
+export async function revokeInvite(db: Db, admin: User, id: string): Promise<boolean> {
+  const r = (await db.query<{ email: string }>("DELETE FROM invites WHERE id=$1 AND org_id=$2 AND accepted_at IS NULL RETURNING email", [id, admin.orgId])).rows[0];
+  if (r) await audit(db, admin, "invite.revoked", r.email);
+  return !!r;
 }
 
 /** A pending, unexpired invite by its link token, with the org's name. */
@@ -134,6 +141,7 @@ export async function acceptInvite(
     `INSERT INTO group_members (group_id, user_id) SELECT id, $2 FROM groups WHERE org_id=$1 AND id = ANY($3::uuid[]) ON CONFLICT DO NOTHING`,
     [inv.org_id, userId, inv.group_ids]);
   await t.query("UPDATE invites SET accepted_at=now(), accepted_by=$2 WHERE id=$1", [inv.id, userId]);
+  await audit(t, { orgId: inv.org_id, name: u.name }, "member.joined", `${u.email.toLowerCase()} as ${inv.role}`);
   return userId;
 }
 
@@ -167,8 +175,8 @@ export async function acceptInviteWithPassword(db: Db, token: string, name: stri
 }
 
 async function memberOf(db: Db, orgId: string, userId: string) {
-  const m = (await db.query<{ id: string; role: string; active: boolean }>(
-    "SELECT id, role, deactivated_at IS NULL AS active FROM users WHERE id=$1 AND org_id=$2", [userId, orgId])).rows[0];
+  const m = (await db.query<{ id: string; role: string; active: boolean; name: string; email: string }>(
+    "SELECT id, role, name, email, deactivated_at IS NULL AS active FROM users WHERE id=$1 AND org_id=$2", [userId, orgId])).rows[0];
   if (!m) throw new TeamError("Member not found", 404);
   return m;
 }
@@ -205,8 +213,14 @@ export async function updateMember(
     if (change.role === "admin" && m.role !== "admin" && (await adminsRequireSso(t, admin.orgId)) && (await withoutSso(t, admin.orgId, [userId])).length) {
       throw new TeamError("Admins here must use Google or Microsoft, and this person can only sign in with a password.");
     }
-    if (change.role) await t.query("UPDATE users SET role=$2 WHERE id=$1", [userId, change.role]);
-    if (change.active !== undefined) {
+    const who = `${m.name} (${m.email})`;
+    if (change.role && change.role !== m.role) {
+      await t.query("UPDATE users SET role=$2 WHERE id=$1", [userId, change.role]);
+      await audit(t, admin, "member.role", `${who} is now ${change.role === "admin" ? "an admin" : "a member"}`);
+    }
+    if (change.active !== undefined && change.active !== m.active) {
+      if (change.active) await requireRoom(t, admin.orgId, "people");
+      await audit(t, admin, change.active ? "member.reactivated" : "member.deactivated", who);
       await t.query(`UPDATE users SET deactivated_at = ${change.active ? "NULL" : "now()"} WHERE id=$1`, [userId]);
     }
     if (change.groupIds) {
@@ -214,6 +228,8 @@ export async function updateMember(
       await t.query("DELETE FROM group_members WHERE user_id=$1 AND NOT (group_id = ANY($2::uuid[]))", [userId, groups]);
       await t.query(
         "INSERT INTO group_members (group_id, user_id) SELECT unnest($2::uuid[]), $1 ON CONFLICT DO NOTHING", [userId, groups]);
+      const names = (await t.query<{ name: string }>("SELECT name FROM groups WHERE id = ANY($1::uuid[]) ORDER BY name", [groups])).rows.map((g) => g.name);
+      await audit(t, admin, "member.groups", `${who}: ${names.join(", ") || "none"}`);
     }
   });
 }
@@ -251,6 +267,7 @@ export async function deleteMember(db: Db, admin: User, userId: string, plan?: D
         [userId, plan.transferTo, admin.orgId, plan.includePrivate ?? false]);
     }
     await t.query("DELETE FROM users WHERE id=$1 AND org_id=$2", [userId, admin.orgId]);
+    await audit(t, admin, "member.deleted", `${m.name} (${m.email})${plan?.documents === "transfer" ? ", documents handed over" : ""}`);
   });
 }
 
@@ -262,21 +279,24 @@ const groupName = (name: string) => {
 };
 export const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505" || /unique|duplicate/i.test(String((e as Error)?.message));
 
-export async function createGroup(db: Db, orgId: string, name: string): Promise<string> {
+export async function createGroup(db: Db, admin: User, name: string): Promise<string> {
   const n = groupName(name);
   try {
-    return (await db.query<{ id: string }>("INSERT INTO groups (org_id, name) VALUES ($1,$2) RETURNING id", [orgId, n])).rows[0].id;
+    const id = (await db.query<{ id: string }>("INSERT INTO groups (org_id, name) VALUES ($1,$2) RETURNING id", [admin.orgId, n])).rows[0].id;
+    await audit(db, admin, "group.created", n);
+    return id;
   } catch (e) {
     if (isUniqueViolation(e)) throw new TeamError(`There's already a group called "${n}".`, 409);
     throw e;
   }
 }
 
-export async function renameGroup(db: Db, orgId: string, id: string, name: string): Promise<void> {
+export async function renameGroup(db: Db, admin: User, id: string, name: string): Promise<void> {
   const n = groupName(name);
   try {
-    const r = await db.query("UPDATE groups SET name=$3 WHERE id=$1 AND org_id=$2 RETURNING id", [id, orgId, n]);
+    const r = await db.query("UPDATE groups SET name=$3 WHERE id=$1 AND org_id=$2 RETURNING id", [id, admin.orgId, n]);
     if (!r.rows.length) throw new TeamError("Group not found", 404);
+    await audit(db, admin, "group.renamed", n);
   } catch (e) {
     if (isUniqueViolation(e)) throw new TeamError(`There's already a group called "${n}".`, 409);
     throw e;
@@ -284,7 +304,8 @@ export async function renameGroup(db: Db, orgId: string, id: string, name: strin
 }
 
 /** Deleting a group removes its members' access to documents shared with it (owners keep theirs). */
-export async function deleteGroup(db: Db, orgId: string, id: string): Promise<void> {
-  const r = await db.query("DELETE FROM groups WHERE id=$1 AND org_id=$2 RETURNING id", [id, orgId]);
+export async function deleteGroup(db: Db, admin: User, id: string): Promise<void> {
+  const r = await db.query<{ name: string }>("DELETE FROM groups WHERE id=$1 AND org_id=$2 RETURNING name", [id, admin.orgId]);
   if (!r.rows.length) throw new TeamError("Group not found", 404);
+  await audit(db, admin, "group.deleted", r.rows[0].name);
 }

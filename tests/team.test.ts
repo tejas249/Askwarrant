@@ -68,7 +68,7 @@ describe("invites", () => {
     // A password-invite email is unverified, so a Google account can't later take it over.
     await expect(signInWithProfile(db, google("ben@company.com"))).rejects.toBeInstanceOf(SsoError);
 
-    expect(await revokeInvite(db, seed.orgId, cy.id)).toBe(true);
+    expect(await revokeInvite(db, seed.users.alice, cy.id)).toBe(true);
     expect(await inviteByToken(db, cy.token)).toBeNull();
   });
 
@@ -190,13 +190,13 @@ describe("members", () => {
 describe("groups", () => {
   it("creates, renames, refuses duplicates, and deletes", async () => {
     const { db, seed } = await seededDb();
-    const id = await createGroup(db, seed.orgId, "  Finance  team ");
+    const id = await createGroup(db, seed.users.alice, "  Finance  team ");
     expect((await listGroups(db, seed.orgId)).find((g) => g.id === id)?.name).toBe("Finance team");
-    await expect(createGroup(db, seed.orgId, "Finance team")).rejects.toThrow(/already a group/);
-    await expect(renameGroup(db, seed.orgId, id, "HR")).rejects.toThrow(/already a group/);
-    await renameGroup(db, seed.orgId, id, "Finance");
-    await expect(createGroup(db, seed.orgId, "   ")).rejects.toThrow(/name/);
-    await deleteGroup(db, seed.orgId, id);
+    await expect(createGroup(db, seed.users.alice, "Finance team")).rejects.toThrow(/already a group/);
+    await expect(renameGroup(db, seed.users.alice, id, "HR")).rejects.toThrow(/already a group/);
+    await renameGroup(db, seed.users.alice, id, "Finance");
+    await expect(createGroup(db, seed.users.alice, "   ")).rejects.toThrow(/name/);
+    await deleteGroup(db, seed.users.alice, id);
     expect((await listGroups(db, seed.orgId)).some((g) => g.id === id)).toBe(false);
   });
 

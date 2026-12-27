@@ -1,5 +1,7 @@
 import type { Db } from "./db";
 import { hashPassword, loadUser, verifyPassword, type User } from "./auth";
+import { audit } from "./audit";
+import { cancelSubscription } from "./billing";
 import { checkNewPassword, TeamError } from "./team";
 
 /** What people can change about their own account, and admins about the workspace itself. */
@@ -16,6 +18,7 @@ export async function renameWorkspace(db: Db, admin: User, name: string): Promis
   const n = clean(name).slice(0, 80);
   if (!n) throw new TeamError("Please name your workspace.");
   await db.query("UPDATE orgs SET name=$2 WHERE id=$1", [admin.orgId, n]);
+  await audit(db, admin, "workspace.renamed", n);
 }
 
 export const hasPassword = async (db: Db, userId: string): Promise<boolean> =>
@@ -68,6 +71,7 @@ export async function deleteAccount(db: Db, user: User, proof: Proof, transferTo
         `UPDATE documents d SET owner_id=$2 WHERE d.owner_id=$1 AND EXISTS (SELECT 1 FROM doc_acl a WHERE a.doc_id=d.id AND a.user_id IS DISTINCT FROM $1)`, [user.id, transferTo]);
     }
     await t.query("DELETE FROM users WHERE id=$1", [user.id]);
+    await audit(t, user, "member.left", `${user.email}${transferTo ? ", shared documents handed over" : ""}`);
   });
 }
 
@@ -76,5 +80,6 @@ export async function deleteWorkspace(db: Db, admin: User, name: string, proof: 
   await prove(db, admin, proof);
   const org = (await db.query<{ name: string }>("SELECT name FROM orgs WHERE id=$1", [admin.orgId])).rows[0];
   if (!org || clean(name) !== clean(org.name)) throw new TeamError("Type the workspace's name exactly to confirm.", 403);
+  await cancelSubscription(db, admin.orgId);
   await db.query("DELETE FROM orgs WHERE id=$1", [admin.orgId]);
 }

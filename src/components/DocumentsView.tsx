@@ -64,9 +64,12 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
           <h1>Documents</h1>
           <p className="sub">Everything you can ask about. Upload a file with an existing title to create a new version; its sharing stays the same.</p>
         </div>
-        <button className={uploading ? "" : "primary"} onClick={() => setUploading((u) => !u)}>
-          {uploading ? "Close" : <><Plus size={15} /> Upload</>}
-        </button>
+        <div className="head-btns">
+          <Link className="btn" href="/documents/import">Import</Link>
+          <button className={uploading ? "" : "primary"} onClick={() => setUploading((u) => !u)}>
+            {uploading ? "Close" : <><Plus size={15} /> Upload</>}
+          </button>
+        </div>
       </div>
 
       <AnimatePresence initial={false}>

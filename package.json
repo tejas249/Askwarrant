@@ -12,6 +12,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "purge": "tsx scripts/purge.ts",
+    "daily": "tsx scripts/daily.ts",
     "reindex": "tsx scripts/reindex.ts",
     "eval": "tsx scripts/eval.ts",
     "eval:update-baseline": "tsx scripts/eval.ts --update-baseline",

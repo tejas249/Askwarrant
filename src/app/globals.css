@@ -645,3 +645,6 @@ a.doc-name { display: block; } a.doc-name:hover { text-decoration: underline; te
 .oops { max-width: 460px; padding: 8vh 0; } .oops-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .oops-page { padding: 0 24px; display: grid; justify-content: center; }
 .answer-was { white-space: pre-wrap; margin: 8px 0 0; } details > summary { cursor: pointer; }
+.new-key { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--panel); } .new-key input { font-family: var(--font-mono), monospace; font-size: 12.5px; }
+details.setting { cursor: default; }
+.steps { margin: 12px 0; padding-left: 20px; font-size: 13.5px; } .steps li + li { margin-top: 6px; } details.setting summary p { padding-left: 16px; }

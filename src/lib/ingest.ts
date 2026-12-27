@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import type { Db } from "./db";
 import { vec } from "./db";
 import { chunkMarkdown, embeddingText } from "./chunk";
+import { audit } from "./audit";
+import { requireRoom } from "./billing";
 import { embedderFor } from "./embed";
 import { getPrivacy } from "./privacy";
 import { readableDocIds } from "./retrieve";
@@ -25,6 +27,8 @@ export interface IngestInput {
   /** Groups that may read the doc. The owner can always read it. Omit on update to keep the current ACL. */
   groupIds?: string[];
   userIds?: string[];
+  /** Where an imported document came from. */
+  external?: { connectionId: string; id: string; version: string; url: string | null };
   /** Use groupIds and userIds only for a new document; an existing one keeps its sharing. */
   keepSharing?: boolean;
 }
@@ -57,9 +61,12 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
     aclChanged = new Set(cur).size !== new Set(want).size || want.some((k) => !cur.includes(k));
   }
   if (existing && existing.content_hash === hash && !aclChanged) {
+    if (input.external) await setExternal(db, existing.id, input);
     const n = (await db.query<{ n: number }>("SELECT count(*)::int n FROM chunks WHERE doc_id=$1", [existing.id])).rows[0].n;
     return { docId: existing.id, version: existing.version, chunkCount: n, status: "unchanged" };
   }
+
+  if (!existing) await requireRoom(db, input.orgId, "documents");
 
   // Embed outside the transaction: network calls must not hold a DB transaction open.
   const chunks = chunkMarkdown(input.markdown);
@@ -85,6 +92,7 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
         [input.orgId, input.actor.id, input.title, input.type, hash],
       )).rows[0].id;
     }
+    if (input.external) await setExternal(t, docId, input);
     if (aclChanged) {
       await t.query("DELETE FROM doc_acl WHERE doc_id=$1", [docId]);
       for (const gid of new Set(input.groupIds ?? []))
@@ -110,10 +118,20 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
   });
 }
 
-export async function deleteDocument(db: Db, orgId: string, actor: { id: string; role: string }, docId: string) {
-  const r = await db.query(
-    "DELETE FROM documents WHERE id=$1 AND org_id=$2 AND (owner_id=$3 OR $4='admin') RETURNING id",
-    [docId, orgId, actor.id, actor.role],
-  );
-  return r.rows.length > 0;
+async function setExternal(db: Db, docId: string, { external: e, title, orgId }: IngestInput): Promise<void> {
+  await db.query("UPDATE documents SET connection_id=$2, external_id=$3, external_version=$4, external_url=$5 WHERE id=$1", [docId, e!.connectionId, e!.id, e!.version, e!.url]);
+  // Follow a rename in the other app, unless the new title is taken. "Title (Notion)" already follows "Title".
+  await db.query(
+    `UPDATE documents SET title=$2 WHERE id=$1 AND title <> $2 AND NOT starts_with(title, $2 || ' (') AND NOT EXISTS (SELECT 1 FROM documents WHERE org_id=$3 AND title=$2)`, [docId, title, orgId]);
+}
+
+export async function deleteDocument(db: Db, orgId: string, actor: { id: string; role: string; name?: string }, docId: string) {
+  return db.tx(async (t) => {
+    // An admin can't learn a private document's title, so the log doesn't say it.
+    const shared = (await t.query("SELECT 1 FROM documents d JOIN doc_acl a ON a.doc_id=d.id WHERE d.id=$1 AND a.user_id IS DISTINCT FROM d.owner_id LIMIT 1", [docId])).rows.length > 0;
+    const r = (await t.query<{ owner_id: string; title: string }>(
+      "DELETE FROM documents WHERE id=$1 AND org_id=$2 AND (owner_id=$3 OR $4='admin') RETURNING owner_id, title", [docId, orgId, actor.id, actor.role])).rows[0];
+    if (r && r.owner_id !== actor.id) await audit(t, { orgId, name: actor.name ?? "An admin" }, "document.deleted", shared ? r.title : "A private document");
+    return !!r;
+  });
 }

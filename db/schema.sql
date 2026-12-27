@@ -289,3 +289,53 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 
 -- When an invite was last emailed; null if it only has a link to copy.
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS emailed_at timestamptz;
+
+-- ── Activity log ──
+-- What admins changed, for the other admins. Names are kept as they were, so deleting an account
+-- doesn't erase what it did. Never holds document text, questions, or a private document's title.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id     uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  actor_name text NOT NULL,
+  action     text NOT NULL,
+  detail     text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_log_org_idx ON audit_log(org_id, created_at DESC);
+
+-- ── API keys ── (only a hash is stored; a key acts as the person who made it)
+CREATE TABLE IF NOT EXISTS api_keys (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name         text NOT NULL,
+  token_hash   text NOT NULL UNIQUE,
+  hint         text NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS api_keys_user_idx ON api_keys(user_id);
+
+-- ── Connected apps ──
+-- Notion, Slack and Google Drive. secret_enc is encrypted with a key derived from AUTH_SECRET.
+CREATE TABLE IF NOT EXISTS connections (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id        uuid NOT NULL REFERENCES orgs(id)  ON DELETE CASCADE,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider      text NOT NULL CHECK (provider IN ('notion','slack','drive')),
+  name          text NOT NULL,
+  secret_enc    text NOT NULL,
+  config        jsonb NOT NULL DEFAULT '{}',
+  group_ids     uuid[] NOT NULL DEFAULT '{}',
+  syncing_until timestamptz,
+  synced_at     timestamptz,
+  problem       text,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS connections_user_idx ON connections(user_id);
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS connection_id uuid REFERENCES connections(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS documents_external_idx ON documents(connection_id, external_id) WHERE connection_id IS NOT NULL;
+
+-- ── Billing ── (only used when Stripe is set up; see src/lib/billing.ts)
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS plan text NOT NULL DEFAULT 'free';
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS stripe_customer text;
+ALTER TABLE orgs ADD COLUMN IF NOT EXISTS stripe_subscription text;
