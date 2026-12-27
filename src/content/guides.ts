@@ -67,7 +67,7 @@ export const GUIDES: Guide[] = [
           "For everyone: the employee handbook, leave policy, expenses policy and benefits guide.",
           "For HR only: salary bands, severance terms and anything about a named person.",
         ] },
-        "In Askwarrant you choose who can read a document when you upload it: only you, or certain groups. Put the first kind in a group with all staff and the second in an HR group.",
+        "In Askwarrant you choose who can read a document when you upload it: only you, or certain groups. You can change that later, or share it with one person. Put the first kind in a group with all staff and the second in an HR group.",
       ] },
       { heading: "What different people see", body: [
         "The same question gives different answers, depending on who asks:",
@@ -132,7 +132,7 @@ export const GUIDES: Guide[] = [
       { heading: "Side by side", body: [
         { table: { head: ["", "Glean", "Askwarrant"], rows: [
           ["Where content comes from", "Connects to your apps. Glean lists more than 275 connectors.", "PDF, Markdown and text files you upload. No connectors yet."],
-          ["Permissions", "Follows the access rules of connected apps", "You choose who can read each document: only you, or groups"],
+          ["Permissions", "Follows the access rules of connected apps", "You choose who can read each document: only you, groups or certain people"],
           ["Beyond search", "Agents, actions and content creation", "Questions and cited answers only"],
           ["Price", "Not listed on its website", "The code is public and you can run it yourself"],
           ["Who it's for", "Large companies", "Small teams with a set of documents that matter"],

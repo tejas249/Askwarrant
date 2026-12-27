@@ -103,7 +103,7 @@ export default async function PrivacyPage() {
 
         <h2>Who in your company can see it</h2>
         <ul>
-          <li><b>Documents:</b> the owner and the groups it&apos;s shared with. Being an admin doesn&apos;t give access. An admin can add themselves to a group and then read what&apos;s shared with it, and can delete any document. When someone&apos;s account is deleted, an admin can give their documents, private ones included, to another member, who can then read them.</li>
+          <li><b>Documents:</b> the owner, and the people and groups it&apos;s shared with. Being an admin doesn&apos;t give access. An admin can add themselves to a group and then read what&apos;s shared with it, and can delete any document. When someone&apos;s account is deleted, an admin can give their documents, private ones included, to another member, who can then read them.</li>
           <li><b>Questions:</b> {p ? (p.reviewSince ? "you, and your workspace's admins, because question review is on. They can't read questions asked before it was turned on." : "only you. Admins see totals such as cost and speed, not what you asked.")
             : "only you, unless your workspace turns on question review. Everyone is told when it's on."}</li>
           <li><b>Who read a document:</b> its owner, on the Documents page.</li>

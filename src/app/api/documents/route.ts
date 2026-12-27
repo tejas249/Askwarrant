@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     const type = detectType(file.name, file.type);
     const markdown = await parseToMarkdown(new Uint8Array(await file.arrayBuffer()), type);
     const title = String(form.get("title") || file.name.replace(/\.[^.]+$/, "")).slice(0, 120);
-    const result = await ingestDocument(a.db, { orgId: a.user.orgId, actor: a.user, title, type, markdown, groupIds });
+    const result = await ingestDocument(a.db, { orgId: a.user.orgId, actor: a.user, title, type, markdown, groupIds, keepSharing: true });
     return NextResponse.json(result, { status: result.status === "created" ? 201 : 200 });
   } catch (e) {
     if (e instanceof ForbiddenError) return NextResponse.json({ error: e.message }, { status: 403 });

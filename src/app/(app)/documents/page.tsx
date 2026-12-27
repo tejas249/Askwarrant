@@ -16,7 +16,8 @@ export default async function Documents() {
   const rows = (await db.query(
     `SELECT d.id, d.title, d.version, d.source_type, d.updated_at, d.owner_id = $2 AS mine,
             (SELECT count(*)::int FROM chunks c WHERE c.doc_id = d.id) AS chunks,
-            coalesce((SELECT string_agg(g.name, ', ' ORDER BY g.name) FROM doc_acl a JOIN groups g ON g.id=a.group_id WHERE a.doc_id=d.id), 'owner only') AS shared_with
+            coalesce((SELECT array_agg(g.name ORDER BY g.name) FROM doc_acl a JOIN groups g ON g.id=a.group_id WHERE a.doc_id=d.id), '{}') AS shared_groups,
+            (SELECT count(*)::int FROM doc_acl a WHERE a.doc_id=d.id AND a.user_id IS NOT NULL) AS shared_people
      FROM documents d WHERE d.id IN (${READABLE_DOCS_SQL}) ORDER BY d.title`, [user.orgId, user.id])).rows;
   const groups = (await db.query<{ id: string; name: string }>(
     user.role === "admin"
@@ -26,7 +27,7 @@ export default async function Documents() {
 
   const docs: Doc[] = rows.map((d: any) => ({
     id: d.id, title: d.title, version: d.version, source_type: d.source_type,
-    updated_at: new Date(d.updated_at).toISOString(), chunks: d.chunks, shared_with: d.shared_with,
+    updated_at: new Date(d.updated_at).toISOString(), chunks: d.chunks, shared_groups: d.shared_groups, shared_people: d.shared_people,
     mine: d.mine, canDelete: d.mine || user.role === "admin",
   }));
   const { aiPolicy } = await getPrivacy(db, user.orgId);

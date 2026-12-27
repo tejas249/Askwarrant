@@ -4,6 +4,7 @@ import { vec } from "./db";
 import { chunkMarkdown, embeddingText } from "./chunk";
 import { embed, embedAllowed } from "./embed";
 import { getPrivacy } from "./privacy";
+import { readableDocIds } from "./retrieve";
 import type { SourceType } from "./parse";
 
 export class ForbiddenError extends Error {}
@@ -17,6 +18,8 @@ export interface IngestInput {
   /** Groups that may read the doc. The owner can always read it. Omit on update to keep the current ACL. */
   groupIds?: string[];
   userIds?: string[];
+  /** Use groupIds and userIds only for a new document; an existing one keeps its sharing. */
+  keepSharing?: boolean;
 }
 export interface IngestResult {
   docId: string; version: number; chunkCount: number;
@@ -30,10 +33,13 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
     [input.orgId, input.title],
   )).rows[0];
 
-  if (existing && existing.owner_id !== input.actor.id && input.actor.role !== "admin") {
-    throw new ForbiddenError("A document with this title exists and you are not its owner");
+  // Admins may update other people's documents, but not ones they can't read: they'd be replacing text
+  // they have never seen, most likely because two titles happen to match.
+  if (existing && existing.owner_id !== input.actor.id
+    && !(input.actor.role === "admin" && (await readableDocIds(db, input.orgId, input.actor.id)).includes(existing.id))) {
+    throw new ForbiddenError("Someone else's document already has this title. Choose a different title.");
   }
-  const aclProvided = input.groupIds !== undefined || input.userIds !== undefined;
+  const aclProvided = !(existing && input.keepSharing) && (input.groupIds !== undefined || input.userIds !== undefined);
   let aclChanged = !existing || aclProvided;
   if (existing && aclProvided) {
     const cur = (await db.query<{ k: string }>(

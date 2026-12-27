@@ -68,6 +68,14 @@ Admins get a **Team** page (`/team`):
 
 Code: [`src/lib/team.ts`](src/lib/team.ts), routes under `src/app/api/admin/`, tests in [`tests/team.test.ts`](tests/team.test.ts).
 
+## Sharing documents
+
+A document's owner chooses who can read it, at upload (only them, or groups) or later from **Edit sharing** in the document list (groups or individual people).
+
+- Members can share with groups they're in; admins with any group. Only the owner can change sharing, so an admin can't let themselves in.
+- Uploading a new version never changes sharing. Admins can replace someone else's document only if they can read it.
+- Code: [`src/lib/sharing.ts`](src/lib/sharing.ts), tests in [`tests/sharing.test.ts`](tests/sharing.test.ts).
+
 ## Privacy and data control
 
 `/privacy` ("Where your data goes") is public and built from the running configuration and the workspace's settings, so it can't drift from them. Everyone's settings are at `/settings`; only admins can change the workspace ones.
@@ -80,7 +88,7 @@ Code: [`src/lib/team.ts`](src/lib/team.ts), routes under `src/app/api/admin/`, t
 - **Admins must use Google or Microsoft:** applies to existing password sessions too. If SSO later breaks and admins are locked out: `UPDATE orgs SET admins_require_sso=false WHERE id='...'`.
 - **Headers:** a content security policy, HSTS, no framing, no MIME sniffing (`next.config.mjs`).
 
-Before going live: use a database that encrypts its disks and describe it in `DATA_STORE_NOTE`; list paid plans that rule out training in `NO_TRAINING_PROVIDERS`; and if you run the retrieval service, give it the same `EMBED_PROVIDER` as the app, because the app can't see which one it uses.
+Before going live: set `AUTH_SECRET` to your own random value (`openssl rand -base64 32`), or every page in production returns an error; use a database that encrypts its disks and describe it in `DATA_STORE_NOTE`; list paid plans that rule out training in `NO_TRAINING_PROVIDERS`; and if you run the retrieval service, give it the same `EMBED_PROVIDER` as the app, because the app can't see which one it uses.
 
 ## Architecture
 

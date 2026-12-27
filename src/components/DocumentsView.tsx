@@ -8,7 +8,7 @@ import { DeleteButton } from "./DeleteButton";
 
 export interface Doc {
   id: string; title: string; version: number; source_type: string; updated_at: string;
-  chunks: number; shared_with: string; mine: boolean; canDelete: boolean;
+  chunks: number; shared_groups: string[]; shared_people: number; mine: boolean; canDelete: boolean;
 }
 
 const TYPE: Record<string, { label: string; color: string }> = {
@@ -39,7 +39,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
   const [filter, setFilter] = useState<Filter>("all");
   const [uploading, setUploading] = useState(docs.length === 0);
 
-  const isPrivate = (d: Doc) => d.shared_with === "owner only";
+  const isPrivate = (d: Doc) => !d.shared_groups.length && !d.shared_people;
   const stats = useMemo(() => ({
     docs: docs.length,
     chunks: docs.reduce((n, d) => n + d.chunks, 0),
@@ -49,7 +49,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
 
   const shown = docs.filter((d) =>
     (filter === "all" || (filter === "private" ? isPrivate(d) : !isPrivate(d))) &&
-    (!q || `${d.title} ${d.shared_with}`.toLowerCase().includes(q.toLowerCase())));
+    (!q || `${d.title} ${d.shared_groups.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
 
   return (
     <>
@@ -57,7 +57,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
         <div>
           <div className="eyebrow"><FolderOpen size={14} /> Library</div>
           <h1>Documents</h1>
-          <p className="sub">Everything you can ask about. Upload a file with an existing title to create a new version.</p>
+          <p className="sub">Everything you can ask about. Upload a file with an existing title to create a new version; its sharing stays the same.</p>
         </div>
         <button className={uploading ? "" : "primary"} onClick={() => setUploading((u) => !u)}>
           {uploading ? "Close" : <><Plus size={15} /> Upload</>}
@@ -68,7 +68,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
         {uploading && (
           <motion.div key="up" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }} style={{ overflow: "hidden" }}>
-            <div style={{ paddingBottom: 18 }}><UploadForm groups={groups} /></div>
+            <div style={{ paddingBottom: 18 }}><UploadForm groups={groups} existing={docs.filter((d) => d.canDelete).map((d) => ({ title: d.title, mine: d.mine }))} /></div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -78,7 +78,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
       <div className="doc-stats">
         <div><b>{stats.docs}</b><span>Documents</span></div>
         <div><b>{stats.chunks}</b><span>Passages indexed</span></div>
-        <div><b>{stats.shared}</b><span>Shared with groups</span></div>
+        <div><b>{stats.shared}</b><span>Shared</span></div>
         <div><b>{stats.priv}</b><span>Private</span></div>
       </div>
 
@@ -109,9 +109,12 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
             <div className="doc-share">
               {isPrivate(d)
                 ? <span className="chip"><Lock size={12} /> Only you</span>
-                : d.shared_with.split(", ").map((g) => <span key={g} className="chip"><Users size={12} /> {g}</span>)}
+                : <>
+                    {d.shared_groups.map((g) => <span key={g} className="chip"><Users size={12} /> {g}</span>)}
+                    {d.shared_people > 0 && <span className="chip"><Users size={12} /> {d.shared_people} {d.shared_people === 1 ? "person" : "people"}</span>}
+                  </>}
             </div>
-            <div className="doc-act">{d.mine && <Link href={`/documents/${d.id}`} className="btn ghost icon" title="Who has read this" aria-label={`Who has read ${d.title}`}><Eye size={15} /></Link>}{d.canDelete && <DeleteButton id={d.id} />}</div>
+            <div className="doc-act">{d.mine && <Link href={`/documents/${d.id}/sharing`} className="btn ghost icon" title="Edit sharing" aria-label={`Edit who can read ${d.title}`}><Users size={15} /></Link>}{d.mine && <Link href={`/documents/${d.id}`} className="btn ghost icon" title="Who has read this" aria-label={`Who has read ${d.title}`}><Eye size={15} /></Link>}{d.canDelete && <DeleteButton id={d.id} />}</div>
           </motion.div>
         ))}
         {shown.length === 0 && (

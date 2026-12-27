@@ -42,7 +42,7 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
       <div className="page-head">
         <div className="eyebrow"><Users size={14} /> Workspace</div>
         <h1>Team</h1>
-        <p className="sub">Invite people, set who's an admin, and organise people into groups. Documents are shared with groups.</p>
+        <p className="sub">Invite people, set who's an admin, and organise people into groups. Documents can be shared with groups or people.</p>
       </div>
       {error && <p className="err team-err" role="alert">{error}</p>}
 

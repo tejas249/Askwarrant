@@ -3,13 +3,18 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, CloudUpload, Lock, TriangleAlert, Users } from "@/components/icons";
 
-export function UploadForm({ groups }: { groups: { id: string; name: string }[] }) {
+/** `existing` is the documents this person can replace by uploading a file with the same title. */
+export function UploadForm({ groups, existing }: { groups: { id: string; name: string }[]; existing: { title: string; mine: boolean }[] }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [visibility, setVisibility] = useState("private");
   const [fileName, setFileName] = useState("");
+  const [title, setTitle] = useState("");
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The same rule as the server's: the title, or else the file name without its extension.
+  const finalTitle = (title || fileName.replace(/\.[^.]+$/, "")).slice(0, 120);
+  const replaces = existing.find((d) => d.title === finalTitle);
   return (
     <form className="card" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setMsg(null);
@@ -39,18 +44,22 @@ export function UploadForm({ groups }: { groups: { id: string; name: string }[] 
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ minWidth: 220 }}>
           <label htmlFor="title">Title <span style={{ color: "var(--mute)", fontWeight: 400 }}>— optional, defaults to the file name</span></label>
-          <input id="title" name="title" type="text" placeholder="e.g. Ops Runbook" />
+          <input id="title" name="title" type="text" placeholder="e.g. Ops Runbook" value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
-        <div style={{ flex: "0 0 auto" }}>
+        {!replaces && <div style={{ flex: "0 0 auto" }}>
           <label>Who can read it</label>
           <input type="hidden" name="visibility" value={visibility} />
           <div className="seg" role="radiogroup">
             <button type="button" role="radio" aria-checked={visibility === "private"} className={visibility === "private" ? "on" : ""} onClick={() => setVisibility("private")}><Lock size={13} /> Only me</button>
             <button type="button" role="radio" aria-checked={visibility === "groups"} className={visibility === "groups" ? "on" : ""} onClick={() => setVisibility("groups")}><Users size={13} /> Groups</button>
           </div>
-        </div>
+        </div>}
       </div>
-      {visibility === "groups" && (
+      {replaces && (
+        <p className="ai-note" role="status" style={{ margin: "14px 0 0" }}><TriangleAlert size={16} />
+          <span>This replaces the text of {replaces.mine ? "your document" : "someone else's document,"} &ldquo;{replaces.title}&rdquo;. Who can read it stays the same.</span></p>
+      )}
+      {!replaces && visibility === "groups" && (
         <div className="checks">
           {groups.map((g) => <label key={g.id}><input type="checkbox" name="groupIds" value={g.id} /> {g.name}</label>)}
         </div>

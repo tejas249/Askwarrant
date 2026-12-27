@@ -1,10 +1,21 @@
 // Central, typed access to environment configuration.
 const num = (v: string | undefined, d: number) => (v && !Number.isNaN(Number(v)) ? Number(v) : d);
 
+const DEV_SECRET = "dev-only-secret-change-me";
+/** Values published in this repo: anyone could sign a session with them. */
+const PUBLIC_SECRETS = [DEV_SECRET, "change-me-to-a-long-random-string"];
+
 export const config = {
   get databaseUrl() { return process.env.DATABASE_URL || ""; },
   get pgliteDir() { return process.env.PGLITE_DIR || ".data/pglite"; },
-  get authSecret() { return process.env.AUTH_SECRET || "dev-only-secret-change-me"; },
+  /** Signs sessions. Production has no default; src/instrumentation.ts checks this at startup. */
+  get authSecret() {
+    const secret = process.env.AUTH_SECRET?.trim() || DEV_SECRET;
+    if (process.env.NODE_ENV === "production" && PUBLIC_SECRETS.includes(secret)) {
+      throw new Error("AUTH_SECRET must be set to your own random value in production. Create one with: openssl rand -base64 32");
+    }
+    return secret;
+  },
   /** anthropic | mock | chain | groq | gemini | openrouter | cerebras | ollama. Auto: any free key => chain. */
   get llmProvider(): string {
     if (process.env.LLM_PROVIDER) return process.env.LLM_PROVIDER;
