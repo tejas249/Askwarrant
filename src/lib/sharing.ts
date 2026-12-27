@@ -48,3 +48,14 @@ export async function setSharing(db: Db, user: User, docId: string, want: { grou
     await t.query("INSERT INTO doc_acl (doc_id, user_id) SELECT $1, unnest($2::uuid[])", [docId, userIds]);
   });
 }
+
+/** The groups a new document may be shared with: a member's own, or any for an admin. Throws on any other. */
+export async function checkShareGroups(db: Db, user: User, groupIds: string[]): Promise<string[]> {
+  const ids = [...new Set(groupIds)];
+  if (!ids.length) return [];
+  const ok = (await db.query<{ id: string }>(
+    `SELECT g.id FROM groups g WHERE g.org_id=$1 AND g.id = ANY($3::uuid[])
+       AND ($4::boolean OR EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id=g.id AND gm.user_id=$2))`, [user.orgId, user.id, ids, user.role === "admin"])).rows;
+  if (ok.length !== ids.length) throw new TeamError("You can only share with your own groups.", 403);
+  return ids;
+}

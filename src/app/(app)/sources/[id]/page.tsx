@@ -26,7 +26,7 @@ export default async function Source({ params }: { params: Promise<{ id: string 
     <>
       <div className="crumbs">
         <Link href="/documents">Documents</Link><ChevronRight size={13} />
-        <span>{row.title}</span><span className="tag">v{row.doc_version}</span><ChevronRight size={13} />
+        <Link href={`/documents/${row.doc_id}/read`}>{row.title}</Link><span className="tag">v{row.doc_version}</span><ChevronRight size={13} />
         <span>Section {row.ord + 1}</span>
       </div>
       <div className="eyebrow"><Quote size={14} /> Cited source</div>
@@ -34,6 +34,7 @@ export default async function Source({ params }: { params: Promise<{ id: string 
       <div className="card" style={{ padding: "24px 28px", borderLeft: "3px solid var(--accent)" }}>
         <pre className="chunk">{row.content}</pre>
       </div>
+      <p style={{ marginTop: 16 }}><Link className="btn" href={`/documents/${row.doc_id}/read`}>Read the whole document</Link></p>
     </>
   );
 }

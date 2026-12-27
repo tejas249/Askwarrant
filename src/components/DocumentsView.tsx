@@ -15,6 +15,11 @@ const TYPE: Record<string, { label: string; color: string }> = {
   pdf: { label: "PDF", color: "#c2352b" },
   markdown: { label: "MD", color: "#2b2a28" },
   text: { label: "TXT", color: "#625e57" },
+  docx: { label: "DOC", color: "#1763cf" },
+  html: { label: "HTML", color: "#8f4e0b" },
+  notion: { label: "NOTE", color: "#2b2a28" },
+  slack: { label: "CHAT", color: "#1a7440" },
+  drive: { label: "GDOC", color: "#1763cf" },
 };
 
 function FileIcon({ type }: { type: string }) {
@@ -101,7 +106,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
           <motion.div key={d.id} className="doc-item" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }}>
             <FileIcon type={d.source_type} />
             <div className="doc-main">
-              <div className="doc-name">{d.title}</div>
+              <Link className="doc-name" href={`/documents/${d.id}/read`}>{d.title}</Link>
               <div className="doc-meta">
                 <span>v{d.version}</span><span>{d.chunks} passages</span><span>Updated {fmtDate(d.updated_at)}</span>
               </div>
@@ -125,7 +130,7 @@ export function DocumentsView({ docs, groups, ai }: { docs: Doc[]; groups: { id:
               <rect x="27" y="24" width="18" height="3" rx="1.5" fill="#dfdad1" /><rect x="27" y="31" width="20" height="3" rx="1.5" fill="#dfdad1" /><rect x="27" y="38" width="12" height="3" rx="1.5" fill="#dfdad1" />
             </svg>
             <b>{docs.length === 0 ? "No documents yet" : "Nothing matches"}</b>
-            <span>{docs.length === 0 ? "Upload a PDF or Markdown file to start asking questions." : "Try a different search or filter."}</span>
+            <span>{docs.length === 0 ? "Upload a PDF, Word or Markdown file to start asking questions." : "Try a different search or filter."}</span>
           </div>
         )}
       </div>

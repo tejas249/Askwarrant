@@ -55,6 +55,7 @@ export async function purgeExpired(db: Db): Promise<number> {
   // Chats are only as old as their newest question, and empty ones have nothing left to show.
   await db.query("DELETE FROM conversations c WHERE c.updated_at < now() - interval '1 hour' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id)");
   await db.query("DELETE FROM doc_access WHERE created_at < now() - make_interval(days => $1)", [ACCESS_LOG_DAYS]);
+  await db.query("DELETE FROM uploads WHERE created_at < now() - interval '1 day'");
   await db.query("DELETE FROM email_links WHERE expires_at < now()");
   return r.rows.length;
 }

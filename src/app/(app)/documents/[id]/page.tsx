@@ -32,7 +32,7 @@ export default async function AccessLog({ params }: { params: Promise<{ id: stri
               {log.entries.map((e, i) => (
                 <tr key={i}>
                   <td className="lead">{e.who ?? <span className="mute">Someone since removed</span>}</td>
-                  <td data-label="What happened">{e.how === "opened" ? "Opened a cited passage" : "Got an answer that cites it"}</td>
+                  <td data-label="What happened">{e.how === "opened" ? "Opened it" : "Got an answer that cites it"}</td>
                   <td data-label="When" className="num mute">{new Date(e.at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}</td>
                 </tr>
               ))}

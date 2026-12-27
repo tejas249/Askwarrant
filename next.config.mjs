@@ -16,12 +16,17 @@ const csp = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+// Loaded by name at run time to read scanned PDFs, so tracing can't see them.
+const OCR = ["./node_modules/@tesseract.js-data/eng/4.0.0_best_int/*", "./node_modules/tesseract.js/src/**/*", "./node_modules/tesseract.js-core/*lstm.js", "./node_modules/tesseract.js-core/*lstm.wasm",
+  "./node_modules/{wasm-feature-detect,regenerator-runtime,is-url,node-fetch,whatwg-url,tr46,webidl-conversions,bmp-js,zlibjs}/**/*", "./node_modules/@napi-rs/canvas*/**/*"];
+const READS_FILES = ["/api/documents", "/api/uploads/[id]", "/api/v1/documents", "/api/connections/[id]/sync", "/api/cron/daily"];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Native/WASM deps must not be bundled into route handlers.
-  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector","pg", "unpdf"],
+  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector","pg", "unpdf", "mammoth", "turndown", "tesseract.js", "@napi-rs/canvas"],
   // Read from disk at run time to set up the public demo.
-  outputFileTracingIncludes: { "/try": ["./evals/fixtures/*.md"], "/api/try": ["./evals/fixtures/*.md"] },
+  outputFileTracingIncludes: { "/try": ["./evals/fixtures/*.md"], "/api/try": ["./evals/fixtures/*.md"], ...Object.fromEntries(READS_FILES.map((r) => [r, OCR])) },
   poweredByHeader: false,
   async headers() {
     return [{

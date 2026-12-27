@@ -58,7 +58,7 @@ export default async function PrivacyPage() {
           <table className="stack">
             <thead><tr><th>What</th><th>Kept until</th></tr></thead>
             <tbody>
-              <tr><td className="lead">The text of each document. The original file isn&apos;t kept.</td><td data-label="Kept until">You or an admin deletes it</td></tr>
+              <tr><td className="lead">Each document&apos;s text and the file you uploaded, for its latest 10 versions</td><td data-label="Kept until">You or an admin deletes it</td></tr>
               <tr><td className="lead">Your questions, the answers and your ratings</td><td data-label="Kept until">
                 {p?.historyDays ? `${p.historyDays} days, or sooner if you delete them` : p ? "You delete them" : "You delete them, or 30 or 90 days if your workspace chooses"}</td></tr>
               <tr><td className="lead">Who read each document, without what they asked</td><td data-label="Kept until">One year, or when the document is deleted</td></tr>

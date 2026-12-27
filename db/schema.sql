@@ -248,3 +248,34 @@ DO $$ BEGIN
     ALTER TABLE documents ADD CONSTRAINT documents_source_type_check2 CHECK (source_type IN ('markdown','pdf','text','docx','html','notion','slack','drive'));
   END IF;
 END $$;
+
+-- ── Uploads ──
+-- A file sent in parts (hosts cap request size), then read and indexed after the reply. Cleared within a day.
+CREATE TABLE IF NOT EXISTS uploads (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id     uuid NOT NULL REFERENCES orgs(id)  ON DELETE CASCADE,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       text NOT NULL,
+  mime       text NOT NULL,
+  size       int  NOT NULL,
+  title      text NOT NULL,
+  group_ids  uuid[] NOT NULL DEFAULT '{}',
+  status     text NOT NULL DEFAULT 'sending' CHECK (status IN ('sending','queued','working','done','failed')),
+  attempts   int  NOT NULL DEFAULT 0,
+  started_at timestamptz,
+  result     jsonb,
+  error      text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS uploads_user_idx ON uploads(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS upload_parts (
+  upload_id uuid NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+  n         int  NOT NULL,
+  data      bytea NOT NULL,
+  PRIMARY KEY (upload_id, n)
+);
+
+-- ── Documents brought in from other apps ── (see connections, below)
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS external_id text;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS external_version text;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS external_url text;
