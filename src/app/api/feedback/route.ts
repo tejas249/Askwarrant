@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   if (!msg) return NextResponse.json({ error: "not found" }, { status: 404 });
   await a.db.query(
     `INSERT INTO feedback (message_id,user_id,value,comment) VALUES ($1,$2,$3,$4)
-     ON CONFLICT (message_id,user_id) DO UPDATE SET value=EXCLUDED.value, comment=EXCLUDED.comment`,
+     ON CONFLICT (message_id,user_id) DO UPDATE SET value=EXCLUDED.value, comment=coalesce(EXCLUDED.comment, CASE WHEN feedback.value=EXCLUDED.value THEN feedback.comment END)`,
     [p.data.messageId, a.user.id, p.data.value, p.data.comment ?? null]);
   const { aiPolicy } = await getPrivacy(a.db, a.user.orgId);
   void scoreTrace(msg.trace_id, p.data.value, p.data.comment, aiPolicy);

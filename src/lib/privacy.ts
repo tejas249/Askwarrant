@@ -56,6 +56,8 @@ export async function purgeExpired(db: Db): Promise<number> {
   const r = await db.query(
     `DELETE FROM messages m USING orgs o
      WHERE o.id=m.org_id AND o.history_days IS NOT NULL AND m.created_at < now() - make_interval(days => o.history_days) RETURNING m.id`);
+  // Chats are only as old as their newest question, and empty ones have nothing left to show.
+  await db.query("DELETE FROM conversations c WHERE c.updated_at < now() - interval '1 hour' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id)");
   await db.query("DELETE FROM doc_access WHERE created_at < now() - make_interval(days => $1)", [ACCESS_LOG_DAYS]);
   await db.query("DELETE FROM email_links WHERE expires_at < now()");
   return r.rows.length;
@@ -77,7 +79,11 @@ export async function historyCount(db: Db, userId: string): Promise<number> {
 
 /** Deletes this person's questions, answers and ratings. */
 export async function deleteHistory(db: Db, userId: string): Promise<number> {
-  return (await db.query("DELETE FROM messages WHERE user_id=$1 RETURNING id", [userId])).rows.length;
+  return db.tx(async (t) => {
+    const n = (await t.query("DELETE FROM messages WHERE user_id=$1 RETURNING id", [userId])).rows.length;
+    await t.query("DELETE FROM conversations WHERE user_id=$1", [userId]);
+    return n;
+  });
 }
 
 /** Joins a document's passages back into one text, dropping the overlap repeated between them. */

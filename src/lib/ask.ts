@@ -8,6 +8,7 @@ import { isSupported } from "./gate";
 import { embedAllowed } from "./embed";
 import type { AiPolicy } from "./ai-policy";
 import { getPrivacy, logAccess } from "./privacy";
+import { standaloneQuestion, startConversation, type PastTurn } from "./conversations";
 
 export const SYSTEM_PROMPT = `You are Askwarrant, an assistant that answers questions strictly from the provided sources.
 
@@ -68,9 +69,11 @@ export function verifyCitations(answer: string, sources: Source[]): Verification
 // ---- Orchestration --------------------------------------------------------------------------
 export type AskEvent =
   | { type: "sources"; sources: (Omit<Source, "content"> & { content?: string })[] }
+  /** A follow-up was rewritten to stand alone; this is what was searched for. */
+  | { type: "searched"; query: string }
   | { type: "token"; text: string }
   | { type: "done"; messageId: string; traceId: string; refused: boolean; verification: Verification | null;
-      latencyMs: number; costUsd: number; answer: string }
+      latencyMs: number; costUsd: number; answer: string; conversationId: string | null }
   | { type: "error"; message: string };
 
 export interface AskOpts {
@@ -79,23 +82,33 @@ export interface AskOpts {
   aiPolicy?: AiPolicy;
   /** The public demo: saves and traces nothing, and sends passages' text, as visitors can't open /sources. */
   publicDemo?: boolean;
+  /** Save to a chat: a new one, or an existing one of theirs with its recent turns. */
+  conversation?: { id: string; past: PastTurn[] } | "new";
 }
 
-export async function* ask(db: Db, user: User, question: string, opts: AskOpts = {}): AsyncGenerator<AskEvent> {
+export async function* ask(db: Db, user: User, asked: string, opts: AskOpts = {}): AsyncGenerator<AskEvent> {
   const t0 = Date.now();
   const aiPolicy = opts.aiPolicy ?? (await getPrivacy(db, user.orgId)).aiPolicy;
-  const trace = new Trace("ask", { userId: user.id, input: question, policy: aiPolicy });
+  const trace = new Trace("ask", { userId: user.id, input: asked, policy: aiPolicy });
   const llm = getLlm(aiPolicy);
+  let question = asked, inTok = 0, outTok = 0, cost = 0;
+  if (opts.conversation && opts.conversation !== "new" && opts.conversation.past.length) {
+    const r = await standaloneQuestion(llm, asked, opts.conversation.past);
+    ({ question, inTok, outTok } = r);
+    cost = costUsd(inTok, outTok, llm.name);
+    if (question !== asked) yield { type: "searched", query: question };
+  }
+  const tSearch = Date.now();
   // If the server's search index uses a service this workspace rules out, search by keywords only.
   const mode = embedAllowed(aiPolicy) ? opts.mode : "lexical";
 
   const hits = await trace.span("retrieve", () =>
     retrieve(db, { orgId: user.orgId, userId: user.id, query: question, k: opts.k, mode, rerank: opts.rerank }), { question });
-  const retrievalMs = Date.now() - t0;
+  const retrievalMs = Date.now() - tSearch;
   const sources: Source[] = hits.map((h, i) => ({ n: i + 1, chunkId: h.chunkId, docId: h.docId, docTitle: h.docTitle, heading: h.heading, content: h.content }));
   yield { type: "sources", sources: opts.publicDemo ? sources : sources.map(({ content: _c, ...rest }) => rest) };
 
-  let answer = "", inTok = 0, outTok = 0, refused = false;
+  let answer = "", refused = false, a = { in: 0, out: 0 };
   if (!sources.length || !isSupported(question, hits)) {
     answer = IDK_TEXT; refused = true;                     // no LLM call: nothing to ground an answer in
     yield { type: "token", text: answer };
@@ -104,30 +117,36 @@ export async function* ask(db: Db, user: User, question: string, opts: AskOpts =
     const gStart = new Date();
     for await (const ev of llm.stream({ system: SYSTEM_PROMPT, user: user_, maxTokens: 1500 })) {
       if (ev.type === "text") { answer += ev.text; yield { type: "token", text: ev.text }; }
-      else { inTok = ev.inputTokens; outTok = ev.outputTokens; }
+      else a = { in: ev.inputTokens, out: ev.outputTokens };
     }
-    trace.generation({ name: "answer", model: llm.name, input: user_, output: answer, inputTokens: inTok, outputTokens: outTok, costUsd: costUsd(inTok, outTok, llm.name), startTime: gStart });
+    trace.generation({ name: "answer", model: llm.name, input: user_, output: answer, inputTokens: a.in, outputTokens: a.out, costUsd: costUsd(a.in, a.out, llm.name), startTime: gStart });
     refused = answer.trim() === IDK_TEXT;
   }
 
   const verification = refused ? null : verifyCitations(answer, sources);
-  const cost = costUsd(inTok, outTok, llm.name);
+  cost += costUsd(a.in, a.out, llm.name); inTok += a.in; outTok += a.out;
   const latencyMs = Date.now() - t0;
   const citations = verification ? sources.filter((s) => verification.cited.includes(s.n)).map(({ content: _c, ...r }) => r) : [];
   const traceId = trace.id;
   if (opts.publicDemo) {
-    yield { type: "done", messageId: "", traceId, refused, verification, latencyMs, costUsd: cost, answer };
+    yield { type: "done", messageId: "", traceId, refused, verification, latencyMs, costUsd: cost, answer, conversationId: null };
     return;
   }
+  let conversationId: string | null = null;
+  if (opts.conversation === "new") conversationId = await startConversation(db, user, asked);
+  else if (opts.conversation) {
+    // null if they deleted the chat while this was being answered.
+    conversationId = (await db.query<{ id: string }>("UPDATE conversations SET updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING id", [opts.conversation.id, user.id])).rows[0]?.id ?? null;
+  }
   const row = (await db.query<{ id: string }>(
-    `INSERT INTO messages (org_id,user_id,question,answer,citations,refused,verification,trace_id,model,latency_ms,retrieval_ms,tokens_in,tokens_out,cost_usd)
-     VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-    [user.orgId, user.id, question, answer, JSON.stringify(citations), refused, verification ? JSON.stringify(verification) : null,
-      traceId, refused && !inTok ? "none" : llm.name, latencyMs, retrievalMs, inTok, outTok, cost],
+    `INSERT INTO messages (org_id,user_id,question,answer,citations,refused,verification,trace_id,model,latency_ms,retrieval_ms,tokens_in,tokens_out,cost_usd,conversation_id,search_query)
+     VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+    [user.orgId, user.id, asked, answer, JSON.stringify(citations), refused, verification ? JSON.stringify(verification) : null,
+      traceId, refused && !inTok ? "none" : llm.name, latencyMs, retrievalMs, inTok, outTok, cost, conversationId, question === asked ? null : question],
   )).rows[0];
   await logAccess(db, user, citations.map((c) => c.docId), "answer");
   await trace.end(answer, { refused, verificationOk: verification?.ok ?? null, costUsd: cost, sources: sources.map((s) => s.chunkId) });
-  yield { type: "done", messageId: row.id, traceId, refused, verification, latencyMs, costUsd: cost, answer };
+  yield { type: "done", messageId: row.id, traceId, refused, verification, latencyMs, costUsd: cost, answer, conversationId };
 }
 
 /** Non-streaming convenience for evals and tests. */

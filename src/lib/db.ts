@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { config } from "./config";
 
 export interface Db {
@@ -75,6 +76,24 @@ export async function createMemoryDb(): Promise<Db> {
   return db;
 }
 
+/**
+ * Applies the schema unless this exact version already has been, so a cold start costs one query rather
+ * than a run of ALTER TABLE locks. The lock stops two servers starting together from colliding.
+ */
+export async function applySchema(db: Db): Promise<boolean> {
+  const sql = SCHEMA(), hash = crypto.createHash("sha256").update(sql).digest("hex");
+  const seen = async () => {
+    if (!(await db.query<{ t: string | null }>("SELECT to_regclass('schema_state')::text AS t")).rows[0].t) return false;
+    return (await db.query("SELECT 1 FROM schema_state WHERE hash=$1", [hash])).rows.length > 0;
+  };
+  if (await seen()) return false;
+  // Several statements in one call run as one transaction, so this is all or nothing.
+  await db.exec(`SELECT pg_advisory_xact_lock(727001);\n${sql}
+    CREATE TABLE IF NOT EXISTS schema_state (hash text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+    INSERT INTO schema_state (hash) VALUES ('${hash}') ON CONFLICT DO NOTHING;`);
+  return true;
+}
+
 const g = globalThis as unknown as { __awDb?: Promise<Db> };
 
 /** Process-wide singleton (survives Next.js dev HMR). Applies schema on first use. */
@@ -82,9 +101,11 @@ export function getDb(): Promise<Db> {
   if (!g.__awDb) {
     g.__awDb = (async () => {
       const db = config.databaseUrl ? await makePg(config.databaseUrl) : await makePglite(config.pgliteDir);
-      await db.exec(SCHEMA());
+      await applySchema(db);
       return db;
     })();
+    // A failed start is retried by the next request instead of being remembered.
+    g.__awDb.catch(() => { g.__awDb = undefined; });
   }
   return g.__awDb;
 }

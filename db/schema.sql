@@ -203,3 +203,20 @@ CREATE TABLE IF NOT EXISTS demo_usage (
   day date PRIMARY KEY,
   n   int NOT NULL
 );
+
+-- ── Conversations ──
+-- Everything from here on must stay additive: preview deployments can share the live database, so the
+-- previous release has to keep working against it.
+CREATE TABLE IF NOT EXISTS conversations (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id     uuid NOT NULL REFERENCES orgs(id)  ON DELETE CASCADE,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title      text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS conversations_user_idx ON conversations(user_id, updated_at DESC);
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS conversation_id uuid REFERENCES conversations(id) ON DELETE CASCADE;
+-- What was searched for when a follow-up was rewritten to stand alone; null when the question was used as is.
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS search_query text;
+CREATE INDEX IF NOT EXISTS messages_conversation_idx ON messages(conversation_id, created_at);
