@@ -5,7 +5,7 @@ import { Check, Plus, Trash2, Users } from "@/components/icons";
 import { DeleteMemberDialog } from "@/components/DeleteMemberDialog";
 import type { Group, Invite, InviteOutcome, Member } from "@/lib/team";
 
-type Props = { me: string; members: Member[]; groups: Group[]; invites: Invite[]; sso: string[] };
+type Props = { me: string; members: Member[]; groups: Group[]; invites: Invite[]; sso: string[]; email: boolean };
 
 const OUTCOME: Record<InviteOutcome["status"], string> = {
   invited: "invited",
@@ -23,7 +23,7 @@ async function call(method: string, url: string, body?: unknown): Promise<{ erro
   return { error: res.ok ? null : data.error ?? "Something went wrong.", data };
 }
 
-export function TeamView({ me, members, groups, invites, sso }: Props) {
+export function TeamView({ me, members, groups, invites, sso, email }: Props) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<Member | null>(null);
@@ -46,7 +46,7 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
       </div>
       {error && <p className="err team-err" role="alert">{error}</p>}
 
-      <InviteForm groups={groups} sso={sso} onDone={() => router.refresh()} />
+      <InviteForm groups={groups} sso={sso} email={email} onDone={() => router.refresh()} />
 
       {invites.length > 0 && <>
         <h2>Pending invites <span className="count">{invites.length}</span></h2>
@@ -56,13 +56,14 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
             <tbody>
               {invites.map((i) => (
                 <tr key={i.id}>
-                  <td className="lead">{i.email}</td>
+                  <td className="lead">{i.email}{i.emailedAt && <span className="tag" style={{ marginLeft: 8 }}>emailed</span>}</td>
                   <td data-label="Role"><span className="tag">{i.role}</span></td>
                   <td data-label="Groups">{i.groupIds.map(groupName).filter(Boolean).join(", ") || <span className="mute">—</span>}</td>
                   <td data-label="Invited by" className="mute">{i.invitedBy ?? "—"}</td>
                   <td data-label="Expires" className="mute num">{fmtDate(i.expiresAt)}</td>
                   <td className="row-btns">
                     <CopyLink token={i.token} />
+                    {email && <EmailAgain invite={i} run={run} />}
                     <button className="ghost small" onClick={() => run("DELETE", `/api/admin/invites/${i.id}`, undefined, `Revoke the invite for ${i.email}? The link will stop working.`)}>Revoke</button>
                   </td>
                 </tr>
@@ -91,15 +92,17 @@ export function TeamView({ me, members, groups, invites, sso }: Props) {
   );
 }
 
-function InviteForm({ groups, sso, onDone }: { groups: Group[]; sso: string[]; onDone: () => void }) {
+function InviteForm({ groups, sso, email, onDone }: { groups: Group[]; sso: string[]; email: boolean; onDone: () => void }) {
   const [emails, setEmails] = useState("");
   const [role, setRole] = useState<"member" | "admin">("member");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ error?: string; results?: InviteOutcome[] } | null>(null);
-  const how = sso.length
-    ? `They can sign in with ${sso.map((p) => SIGN_IN[p]).join(" or ")} using that email, or open their invite link to set a password.`
-    : "Send each person their invite link; it lets them set a password.";
+  const names = sso.map((p) => SIGN_IN[p]).join(" or ");
+  const how = email
+    ? `We'll email each person a link to set a password.${names ? ` They can also sign in with ${names} using that email.` : ""}`
+    : names ? `They can sign in with ${names} using that email, or open their invite link to set a password.`
+      : "Send each person their invite link; it lets them set a password.";
   return (
     <form className="card invite" onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setResult(null);
@@ -138,7 +141,7 @@ function InviteForm({ groups, sso, onDone }: { groups: Group[]; sso: string[]; o
         {result?.error && <span className="err small">{result.error}</span>}
         {result?.results && (
           <ul className="outcomes">
-            {result.results.map((r) => <li key={r.email} className={r.status === "invited" ? "ok" : "err"}>{r.email} {OUTCOME[r.status]}</li>)}
+            {result.results.map((r) => <li key={r.email} className={r.status === "invited" ? "ok" : "err"}>{r.email} {OUTCOME[r.status]}{r.emailed === false && ", but the email wasn't sent. Copy the link below instead."}</li>)}
           </ul>
         )}
       </div>
@@ -169,6 +172,17 @@ function CopyLink({ token }: { token: string }) {
       await navigator.clipboard.writeText(`${location.origin}/invite/${token}`);
       setCopied(true); setTimeout(() => setCopied(false), 1600);
     }}>{copied ? <><Check size={12} /> Copied</> : "Copy link"}</button>
+  );
+}
+
+function EmailAgain({ invite, run }: { invite: Invite; run: Run }) {
+  const [text, setText] = useState("");
+  return (
+    <button className="ghost small" disabled={!!text} onClick={async () => {
+      setText("Sending…");
+      const r = (await run("POST", "/api/admin/invites", { emails: [invite.email], role: invite.role, groupIds: invite.groupIds })) as { data: any } | null;
+      setText(r?.data?.results?.[0]?.emailed ? "Sent" : "Not sent"); setTimeout(() => setText(""), 3000);
+    }}>{text || (invite.emailedAt ? "Email again" : "Email")}</button>
   );
 }
 

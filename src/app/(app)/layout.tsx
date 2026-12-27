@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/" aria-label="Askwarrant home" className="brand"><Logo size={26} /></Link>
         <NavLinks admin={user.role === "admin"} />
         <div className="who">
-          <Link href="/settings" className="me" aria-label={`${user.name}: privacy and data settings`} title="Privacy and data">
+          <Link href="/settings" className="me" aria-label={`${user.name}: settings`} title="Settings">
             <span className="name">{user.name} <span className="tag" style={{ marginLeft: 4 }}>{user.role}</span></span>
             <span className="avatar" aria-hidden="true">{initials}</span>
           </Link>

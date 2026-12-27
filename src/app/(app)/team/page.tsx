@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/session";
 import { getDb } from "@/lib/db";
 import { listGroups, listInvites, listMembers } from "@/lib/team";
 import { enabledProviders } from "@/lib/oauth";
+import { emailEnabled } from "@/lib/mail";
 import { TeamView } from "@/components/TeamView";
 
 export const dynamic = "force-dynamic";
@@ -16,5 +17,5 @@ export default async function TeamPage() {
   const [members, groups, invites] = await Promise.all([
     listMembers(db, user.orgId), listGroups(db, user.orgId), listInvites(db, user.orgId),
   ]);
-  return <TeamView me={user.id} members={members} groups={groups} invites={invites} sso={enabledProviders()} />;
+  return <TeamView me={user.id} members={members} groups={groups} invites={invites} sso={enabledProviders()} email={emailEnabled()} />;
 }

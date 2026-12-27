@@ -286,3 +286,6 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count    int NOT NULL,
   reset_at timestamptz NOT NULL
 );
+
+-- When an invite was last emailed; null if it only has a link to copy.
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS emailed_at timestamptz;

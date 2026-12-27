@@ -58,11 +58,11 @@ export default async function PrivacyPage() {
           <table className="stack">
             <thead><tr><th>What</th><th>Kept until</th></tr></thead>
             <tbody>
-              <tr><td className="lead">Each document&apos;s text and the file you uploaded, for its latest 10 versions</td><td data-label="Kept until">You or an admin deletes it</td></tr>
+              <tr><td className="lead">Each document&apos;s text and the file you uploaded, for its latest 10 versions</td><td data-label="Kept until">You or an admin deletes it, or you delete your account without handing it over</td></tr>
               <tr><td className="lead">Your questions, the answers and your ratings</td><td data-label="Kept until">
                 {p?.historyDays ? `${p.historyDays} days, or sooner if you delete them` : p ? "You delete them" : "You delete them, or 30 or 90 days if your workspace chooses"}</td></tr>
               <tr><td className="lead">Who read each document, without what they asked</td><td data-label="Kept until">One year, or when the document is deleted</td></tr>
-              <tr><td className="lead">Your name, email, role and groups. Passwords are stored scrambled (hashed), never as typed.</td><td data-label="Kept until">An admin deletes your account</td></tr>
+              <tr><td className="lead">Your name, email, role and groups. Passwords are stored scrambled (hashed), never as typed.</td><td data-label="Kept until">You or an admin deletes your account</td></tr>
               <tr><td className="lead">Your email address, when you ask for a sign-up or password link</td><td data-label="Kept until">About a day</td></tr>
             </tbody>
           </table>
@@ -96,7 +96,7 @@ export default async function PrivacyPage() {
         {outside.length > 0 && <p>If the passages you can read don&apos;t cover your question, Askwarrant may answer &ldquo;I don&apos;t know&rdquo; without contacting any of them. {p ? <>Admins choose which are allowed in <Link href="/settings" className="link">privacy settings</Link>.</> : "Each workspace chooses which are allowed, including none."}</p>}
         {sso.length > 0 && <p>If you sign in with {sso.join(" or ")}, they tell us your name and email. We don&apos;t send them your documents or questions.</p>}
 
-        {emailHost() && <p>Sign-up and password emails are sent through {emailHost()}, which sees your email address and those messages. It doesn&apos;t get your documents or questions.</p>}
+        {emailHost() && <p>Invite, sign-up and password emails are sent through {emailHost()}, which sees your email address and those messages. It doesn&apos;t get your documents or questions.</p>}
 
         <h2>If you try it without an account</h2>
         <p>The <Link href="/try" className="link">try-it page</Link> uses a made-up company&apos;s documents. We don&apos;t save the questions you ask there. To write an answer, your question can go to an outside AI service, but only one that says it doesn&apos;t train on it. To limit how many questions one visitor can ask, we keep a scrambled (hashed) form of your IP address for a short time, never the address itself.</p>
@@ -104,7 +104,7 @@ export default async function PrivacyPage() {
         <h2>Who in your company can see it</h2>
         <ul>
           <li><b>Documents:</b> the owner, and the people and groups it&apos;s shared with. Being an admin doesn&apos;t give access. An admin can add themselves to a group and then read what&apos;s shared with it, and can delete any document. When someone&apos;s account is deleted, an admin can give their documents, private ones included, to another member, who can then read them.</li>
-          <li><b>Questions:</b> {p ? (p.reviewSince ? "you, and your workspace's admins, because question review is on. They can't read questions asked before it was turned on." : "only you. Admins see totals such as cost and speed, not what you asked.")
+          <li><b>Questions:</b> {p ? (p.reviewSince ? "you, and your workspace's admins, because question review is on. That includes your ratings and comments. They can't read questions asked before it was turned on." : "only you. Admins see totals such as cost and speed, not what you asked.")
             : "only you, unless your workspace turns on question review. Everyone is told when it's on."}</li>
           <li><b>Who read a document:</b> its owner, on the Documents page.</li>
           <li><b>The people who run this server</b> can reach the database directly, as with any hosted app.</li>

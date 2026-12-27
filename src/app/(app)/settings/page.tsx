@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ShieldCheck } from "@/components/icons";
+import { DangerZone, WorkspaceName, YourAccount } from "@/components/AccountSettings";
 import { MyData, WorkspacePrivacy, type PolicyOption } from "@/components/PrivacySettings";
 import { requireSession } from "@/lib/session";
 import { getDb } from "@/lib/db";
 import { getPrivacy, historyCount } from "@/lib/privacy";
+import { hasPassword, leaving } from "@/lib/account";
 import { answerServices } from "@/lib/llm";
 import { embedAllowed, embedService } from "@/lib/embed";
 import { enabledProviders } from "@/lib/oauth";
 import { uniqueServices, type AiPolicy } from "@/lib/ai-policy";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Privacy and data" };
+export const metadata: Metadata = { title: "Settings" };
 
 const LABELS: Record<AiPolicy, [string, string]> = {
   any: ["Any AI this server has set up", "Includes free services that may use what they receive to improve their products."],
@@ -22,7 +24,11 @@ const LABELS: Record<AiPolicy, [string, string]> = {
 export default async function Settings() {
   const { user, via } = await requireSession();
   const db = await getDb();
-  const [privacy, questions] = await Promise.all([getPrivacy(db, user.orgId), historyCount(db, user.id)]);
+  const [privacy, questions, password, leave, org, people] = await Promise.all([
+    getPrivacy(db, user.orgId), historyCount(db, user.id), hasPassword(db, user.id), leaving(db, user),
+    db.query<{ name: string; members: number }>("SELECT name, (SELECT count(*)::int FROM users WHERE org_id=o.id) AS members FROM orgs o WHERE id=$1", [user.orgId]).then((r) => r.rows[0]),
+    db.query<{ id: string; name: string }>("SELECT id, name FROM users WHERE org_id=$1 AND id<>$2 AND deactivated_at IS NULL ORDER BY lower(name)", [user.orgId, user.id]).then((r) => r.rows),
+  ]);
   const admin = user.role === "admin";
 
   const policies: PolicyOption[] = (Object.keys(LABELS) as AiPolicy[]).map((id) => {
@@ -42,15 +48,20 @@ export default async function Settings() {
   return (
     <div className="narrow">
       <div className="page-head">
-        <div className="eyebrow"><ShieldCheck size={14} /> Privacy</div>
-        <h1>Privacy and data</h1>
-        <p className="sub">What&apos;s kept about you, and the rules your workspace follows. <Link href="/privacy" className="link">Where your data goes</Link></p>
+        <div className="eyebrow"><ShieldCheck size={14} /> {org.name}</div>
+        <h1>Settings</h1>
+        <p className="sub">Your account, what&apos;s kept about you, and the rules your workspace follows. <Link href="/privacy" className="link">Where your data goes</Link></p>
       </div>
+      <h2>Your account</h2>
+      <YourAccount name={user.name} email={user.email} password={password} />
       <h2>Your data</h2>
       <MyData questions={questions} />
       <h2>Your workspace</h2>
       {!admin && <p className="mute small" style={{ margin: "-6px 0 12px" }}>Only admins can change these.</p>}
+      {admin && <WorkspaceName name={org.name} />}
       <WorkspacePrivacy admin={admin} privacy={privacy} policies={policies} ssoBlocked={ssoBlocked} />
+      <h2>Delete</h2>
+      <DangerZone {...{ admin, password, people }} email={user.email} workspace={org.name} members={org.members} leaving={leave} />
     </div>
   );
 }

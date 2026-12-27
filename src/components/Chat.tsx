@@ -68,7 +68,7 @@ export function Sources({ turn, onOpen }: { turn: Turn; onOpen?: (chunkId: strin
 }
 
 /** Shown after a thumbs down. */
-function WhyNot({ onSend }: { onSend: (comment: string) => Promise<boolean> }) {
+function WhyNot({ reviewed, onSend }: { reviewed: boolean; onSend: (comment: string) => Promise<boolean> }) {
   const [text, setText] = useState("");
   const [state, setState] = useState<"" | "busy" | "sent" | "failed">("");
   if (state === "sent") return <p className="why ok small" role="status">Thanks, that helps.</p>;
@@ -76,6 +76,7 @@ function WhyNot({ onSend }: { onSend: (comment: string) => Promise<boolean> }) {
     <form className="why" onSubmit={async (e) => { e.preventDefault(); setState("busy"); setState((await onSend(text.trim())) ? "sent" : "failed"); }}>
       <input type="text" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="What was wrong? (optional)" aria-label="What was wrong with this answer?" />
       <button className="small" disabled={!text.trim() || state === "busy"}>Send</button>
+      {reviewed && <span className="mute small">Admins can read this.</span>}
       {state === "failed" && <span className="err small" role="alert">Couldn&apos;t send that. Please try again.</span>}
     </form>
   );
@@ -178,7 +179,7 @@ export function Chat({ docCount, firstName, reviewed, suggest, chatId, initial, 
                     <button disabled={t.rating === -1} onClick={() => rate(i, -1)} aria-label="Not helpful" title="Not helpful"><ThumbsDown size={14} /></button>
                   </div>
                 )}
-                {t.rating === -1 && !initial.includes(t) && <WhyNot onSend={(c) => rate(i, -1, c)} />}
+                {t.rating === -1 && !initial.includes(t) && <WhyNot reviewed={reviewed} onSend={(c) => rate(i, -1, c)} />}
               </div>
             </motion.div>
           ))}

@@ -24,7 +24,7 @@ export interface Member {
 export interface Group { id: string; name: string; members: number; docs: number }
 export interface Invite {
   id: string; email: string; role: "admin" | "member"; groupIds: string[]; token: string;
-  invitedBy: string | null; createdAt: string; expiresAt: string;
+  invitedBy: string | null; createdAt: string; expiresAt: string; emailedAt: string | null;
 }
 
 export async function listMembers(db: Db, orgId: string): Promise<Member[]> {
@@ -59,12 +59,13 @@ export async function listGroups(db: Db, orgId: string): Promise<Group[]> {
 
 export async function listInvites(db: Db, orgId: string): Promise<Invite[]> {
   const rows = (await db.query(
-    `SELECT i.id, i.email, i.role, i.group_ids, i.token, i.created_at, i.expires_at, u.name AS invited_by
+    `SELECT i.id, i.email, i.role, i.group_ids, i.token, i.created_at, i.expires_at, i.emailed_at, u.name AS invited_by
      FROM invites i LEFT JOIN users u ON u.id=i.invited_by
      WHERE i.org_id=$1 AND i.accepted_at IS NULL ORDER BY i.created_at DESC`, [orgId])).rows;
   return rows.map((r: any) => ({
     id: r.id, email: r.email, role: r.role, groupIds: r.group_ids, token: r.token, invitedBy: r.invited_by,
     createdAt: new Date(r.created_at).toISOString(), expiresAt: new Date(r.expires_at).toISOString(),
+    emailedAt: r.emailed_at ? new Date(r.emailed_at).toISOString() : null,
   }));
 }
 
@@ -78,7 +79,8 @@ async function checkGroups(db: Db, orgId: string, groupIds: string[]): Promise<s
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type InviteOutcome = { email: string; status: "invited" | "already_member" | "other_workspace" | "invalid" };
+/** `emailed` is set once an email was tried. */
+export type InviteOutcome = { email: string; status: "invited" | "already_member" | "other_workspace" | "invalid"; emailed?: boolean };
 
 /** Invites each email (or refreshes a pending invite: new role/groups, new expiry, same link). */
 export async function createInvites(db: Db, admin: User, emails: string[], role: "admin" | "member", groupIds: string[]): Promise<InviteOutcome[]> {

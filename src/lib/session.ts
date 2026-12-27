@@ -14,6 +14,12 @@ export function setSession(res: NextResponse, userId: string, via: SignInMethod)
   return res;
 }
 
+/** Signs this browser out. */
+export function endSession(res: NextResponse): NextResponse {
+  res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
+  return res;
+}
+
 /** Always re-reads the user from the DB, so permission/group changes apply immediately. */
 export async function currentSession(): Promise<Session> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
