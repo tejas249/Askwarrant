@@ -5,7 +5,7 @@ import { Download, Trash2 } from "@/components/icons";
 import type { AiPolicy } from "@/lib/ai-policy";
 import type { Privacy, PrivacyChange } from "@/lib/privacy";
 
-export interface PolicyOption { id: AiPolicy; label: string; help: string; uses: string; blocked: string | null }
+export interface PolicyOption { id: AiPolicy; label: string; help: string; uses: string; search: string | null }
 
 async function call(method: string, url: string, body?: unknown): Promise<{ error?: string; data?: any }> {
   try {
@@ -84,8 +84,8 @@ export function WorkspacePrivacy({ admin, privacy, policies, ssoBlocked }: {
           <div className="choices" role="radiogroup" aria-label="Which AI may write answers">
             {policies.map((p) => (
               <label key={p.id} className={privacy.aiPolicy === p.id ? "on" : ""}>
-                <input type="radio" name="ai" checked={privacy.aiPolicy === p.id} disabled={off || !!p.blocked} onChange={() => save({ aiPolicy: p.id })} />
-                <span><b>{p.label}</b><p>{p.help}</p><p>{p.blocked ?? p.uses}</p></span>
+                <input type="radio" name="ai" checked={privacy.aiPolicy === p.id} disabled={off} onChange={() => save({ aiPolicy: p.id })} />
+                <span><b>{p.label}</b><p>{p.help}</p><p>{p.uses}{p.search && ` ${p.search}`}</p></span>
               </label>
             ))}
           </div>

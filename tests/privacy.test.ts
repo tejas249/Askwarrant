@@ -6,6 +6,7 @@ import { allows, describeService, isLocalUrl, summarize } from "../src/lib/ai-po
 import { answerServices, buildChain, getLlm, resetCooldowns, serviceFor } from "../src/lib/llm";
 import { askOnce } from "../src/lib/ask";
 import { ingestDocument } from "../src/lib/ingest";
+import { embedderFor } from "../src/lib/embed";
 import { chunkMarkdown } from "../src/lib/chunk";
 import { tracingTo } from "../src/lib/trace";
 import { accessLog, deleteHistory, exportUserData, getPrivacy, historyCount, joinChunks, logAccess, purgeExpired, updatePrivacy } from "../src/lib/privacy";
@@ -87,14 +88,17 @@ describe("with a workspace", () => {
     vi.stubGlobal("fetch", f);
     const r = await askOnce(db, u("bob"), Q);
     expect(r.refused).toBe(false);
-    await expect(ingestDocument(db, { orgId: seed.orgId, actor: u("bob"), title: "x", type: "text", markdown: "Some text here." })).rejects.toThrow(/AI setting/);
+    await expect(ingestDocument(db, { orgId: seed.orgId, actor: u("bob"), title: "x", type: "text", markdown: "Some text here." })).resolves.toMatchObject({ status: "created" });
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("refuses the local setting while search indexing uses an outside service", async () => {
-    vi.stubEnv("OPENAI_API_KEY", "k");
-    await expect(updatePrivacy(db, u("alice"), "password", { aiPolicy: "local" })).rejects.toThrow(/EMBED_PROVIDER/);
-    expect((await getPrivacy(db, seed.orgId)).aiPolicy).toBe("any");
+  it("indexes with the outside service only where the workspace allows it", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "k"); vi.stubEnv("EMBED_PROVIDER", "gemini");
+    expect(embedderFor("any").id).toBe("gemini:gemini-embedding-2");
+    expect(embedderFor("no_training").id).toBe("local");
+    vi.stubEnv("NO_TRAINING_PROVIDERS", "gemini");
+    expect(embedderFor("no_training").id).toBe("gemini:gemini-embedding-2");
+    expect(embedderFor("local").id).toBe("local");
   });
 
   it("deletes only questions past the limit, and only where a limit is set", async () => {

@@ -1,7 +1,6 @@
 import type { Db } from "./db";
 import type { SignInMethod, User } from "./auth";
 import type { AiPolicy } from "./ai-policy";
-import { embedAllowed } from "./embed";
 import { TeamError, withoutSso } from "./team";
 
 /** Workspace privacy settings, people's control over their own data, and the document access log. */
@@ -27,9 +26,6 @@ export async function getPrivacy(db: Db, orgId: string): Promise<Privacy> {
 export interface PrivacyChange { aiPolicy?: AiPolicy; historyDays?: 30 | 90 | null; questionReview?: boolean; adminsRequireSso?: boolean }
 
 export async function updatePrivacy(db: Db, admin: User, via: SignInMethod, c: PrivacyChange): Promise<void> {
-  if (c.aiPolicy && !embedAllowed(c.aiPolicy)) {
-    throw new TeamError("This server sends document text to an outside service to index it for search, so this setting can't be kept. Whoever runs the server needs to set EMBED_PROVIDER=local first.", 409);
-  }
   await db.tx(async (t) => {
     if (c.adminsRequireSso) {
       // Proves SSO works here, so turning this on can't lock everyone out.

@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/session";
 import { getDb } from "@/lib/db";
 import { getPrivacy, historyCount } from "@/lib/privacy";
 import { answerServices } from "@/lib/llm";
-import { embedAllowed } from "@/lib/embed";
+import { embedAllowed, embedService } from "@/lib/embed";
 import { enabledProviders } from "@/lib/oauth";
 import { uniqueServices, type AiPolicy } from "@/lib/ai-policy";
 
@@ -32,7 +32,8 @@ export default async function Settings() {
       id, label: LABELS[id][0], help: LABELS[id][1],
       uses: builtIn ? "No such AI is set up here, so answers would be sentences quoted straight from your documents."
         : `Uses ${services.map((s) => s.name).join(", ")}.`,
-      blocked: embedAllowed(id) ? null : "Not available: this server sends document text to an outside service to index it for search.",
+      search: embedService().local ? null : embedAllowed(id) ? `${embedService().name} also receives your documents' text, to search it by meaning.`
+        : "Search matches words rather than meaning, because that needs an outside service.",
     };
   });
   const ssoBlocked = !enabledProviders().length ? "Not available: Google and Microsoft sign-in aren't set up on this server."

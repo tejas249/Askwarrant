@@ -2,17 +2,24 @@ import crypto from "node:crypto";
 import type { Db } from "./db";
 import { vec } from "./db";
 import { chunkMarkdown, embeddingText } from "./chunk";
-import { embed, embedAllowed } from "./embed";
+import { embedderFor } from "./embed";
 import { getPrivacy } from "./privacy";
 import { readableDocIds } from "./retrieve";
 import type { SourceType } from "./parse";
 
 export class ForbiddenError extends Error {}
 
+/** Older versions than this are dropped, so a document edited daily doesn't grow without end. */
+export const KEEP_VERSIONS = 10;
+
 export interface IngestInput {
   orgId: string;
   actor: { id: string; role: "admin" | "member" };
   title: string;
+  /** Update this document, whatever its title. Otherwise the title decides. */
+  docId?: string;
+  /** The uploaded file, kept so it can be downloaded again. */
+  file?: { name: string; mime: string; bytes: Uint8Array };
   type: SourceType;
   markdown: string;
   /** Groups that may read the doc. The owner can always read it. Omit on update to keep the current ACL. */
@@ -27,10 +34,12 @@ export interface IngestResult {
 }
 
 export async function ingestDocument(db: Db, input: IngestInput): Promise<IngestResult> {
+  // Postgres text can't hold NUL, which some PDFs contain.
+  input = { ...input, markdown: input.markdown.replace(/\0/g, "") };
   const hash = crypto.createHash("sha256").update(input.markdown).digest("hex");
   const existing = (await db.query<{ id: string; owner_id: string; version: number; content_hash: string }>(
-    "SELECT id, owner_id, version, content_hash FROM documents WHERE org_id=$1 AND title=$2",
-    [input.orgId, input.title],
+    "SELECT id, owner_id, version, content_hash FROM documents WHERE org_id=$1 AND CASE WHEN $3::uuid IS NULL THEN title=$2 ELSE id=$3 END",
+    [input.orgId, input.title, input.docId ?? null],
   )).rows[0];
 
   // Admins may update other people's documents, but not ones they can't read: they'd be replacing text
@@ -53,12 +62,10 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
   }
 
   // Embed outside the transaction: network calls must not hold a DB transaction open.
-  if (!embedAllowed((await getPrivacy(db, input.orgId)).aiPolicy)) {
-    throw new Error("Your workspace's AI setting doesn't allow the outside service this server uses for search. Ask an admin to check Privacy settings.");
-  }
   const chunks = chunkMarkdown(input.markdown);
   if (!chunks.length) throw new Error("Document has no extractable text");
-  const vectors = await embed(chunks.map(embeddingText));
+  const embedder = embedderFor((await getPrivacy(db, input.orgId)).aiPolicy);
+  const vectors = await embedder.embed(chunks.map(embeddingText));
 
   return db.tx(async (t) => {
     let docId: string;
@@ -85,13 +92,20 @@ export async function ingestDocument(db: Db, input: IngestInput): Promise<Ingest
       for (const uid of new Set(input.userIds ?? []))
         await t.query("INSERT INTO doc_acl (doc_id, user_id) SELECT $1, id FROM users WHERE id=$2 AND org_id=$3", [docId, uid, input.orgId]);
     }
-    for (const [i, c] of chunks.entries()) {
+    // In batches: one round trip per passage makes a long document take minutes on a remote database.
+    for (let i = 0; i < chunks.length; i += 200) {
+      const part = chunks.slice(i, i + 200);
       await t.query(
-        `INSERT INTO chunks (org_id, doc_id, doc_version, ord, heading, content, embedding)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::vector)`,
-        [input.orgId, docId, version, c.ord, c.heading, c.content, vec(vectors[i])],
+        `INSERT INTO chunks (org_id, doc_id, doc_version, ord, heading, content, embedding, embed_model)
+         SELECT $1, $2, $3, x.ord, x.heading, x.content, x.v::vector, $4
+         FROM unnest($5::int[], $6::text[], $7::text[], $8::text[]) AS x(ord, heading, content, v)`,
+        [input.orgId, docId, version, embedder.id, part.map((c) => c.ord), part.map((c) => c.heading), part.map((c) => c.content), vectors.slice(i, i + 200).map(vec)],
       );
     }
+    await t.query(
+      `INSERT INTO doc_versions (doc_id, version, source_type, markdown, file_name, mime, file, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [docId, version, input.type, input.markdown, input.file?.name ?? null, input.file?.mime ?? null, input.file ? Buffer.from(input.file.bytes) : null, input.actor.id]);
+    await t.query("DELETE FROM doc_versions WHERE doc_id=$1 AND version <= $2", [docId, version - KEEP_VERSIONS]);
     return { docId, version, chunkCount: chunks.length, status: existing ? "updated" : "created" } as IngestResult;
   });
 }

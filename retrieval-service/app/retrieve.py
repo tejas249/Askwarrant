@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from .embed import embed_one, local_embed
+from .embed import embed_one, embedder_id, local_embed
 from .text import STOPWORDS, content_terms, stem, tokenize
 
 READABLE_DOCS_SQL = """
@@ -27,7 +27,7 @@ READABLE_DOCS_SQL = """
 SEARCH_SQL = f"""
 WITH readable AS ({READABLE_DOCS_SQL}),
 cand AS (
-  SELECT c.id, c.embedding, c.tsv, d.title AS t, c.ord AS o
+  SELECT c.id, c.embedding, c.embed_model, c.tsv, d.title AS t, c.ord AS o
   FROM chunks c
   JOIN readable r ON r.id = c.doc_id
   JOIN documents d ON d.id = c.doc_id AND c.doc_version = d.version
@@ -35,7 +35,7 @@ cand AS (
 ),
 vec AS (
   SELECT id, row_number() OVER (ORDER BY embedding <=> %(qvec)s::vector, t, o) AS rnk
-  FROM cand ORDER BY embedding <=> %(qvec)s::vector, t, o LIMIT %(pool)s
+  FROM cand WHERE embed_model = %(embedder)s ORDER BY embedding <=> %(qvec)s::vector, t, o LIMIT %(pool)s
 ),
 lex AS (
   SELECT id, row_number() OVER (ORDER BY ts_rank_cd(tsv, q) DESC, t, o) AS rnk
@@ -52,7 +52,7 @@ fused AS (
   ) u GROUP BY id HAVING SUM(w / (%(rrfk)s::float8 + rnk)) > 0
 )
 SELECT c.id AS chunk_id, c.doc_id, d.title, c.doc_version, c.heading, c.content, c.ord,
-       f.score, 1 - (c.embedding <=> %(qvec)s::vector) AS similarity, f.vec_rank, f.lex_rank
+       f.score, CASE WHEN c.embed_model = %(embedder)s THEN 1 - (c.embedding <=> %(qvec)s::vector) ELSE 0 END AS similarity, f.vec_rank, f.lex_rank
 FROM fused f JOIN chunks c ON c.id = f.id JOIN documents d ON d.id = c.doc_id
 ORDER BY f.score DESC, similarity DESC, d.title, c.ord
 LIMIT %(limit)s"""
@@ -95,17 +95,18 @@ def rerank(query: str, hits: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def retrieve(conn, *, org_id: str, user_id: str, query: str, k: Optional[int] = None,
-             mode: str = "hybrid", do_rerank: Optional[bool] = None, settings: Optional[Settings] = None) -> List[Dict[str, Any]]:
+             mode: str = "hybrid", do_rerank: Optional[bool] = None, settings: Optional[Settings] = None, embedder: Optional[str] = None) -> List[Dict[str, Any]]:
     s = settings or Settings.from_env()
     k = k or s.top_k
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
     use_rerank = s.rerank if do_rerank is None else do_rerank
+    embedder = embedder or embedder_id()
     tsq = lexical_query(query)
     params = {
         "org": org_id, "user": user_id,
-        "qvec": "[" + ",".join(repr(x) for x in (local_embed(query) if mode == "lexical" else embed_one(query))) + "]",  # keyword-only search stays offline
-        "pool": s.pool, "tsq": tsq or "x", "rrfk": s.rrf_k,
+        "qvec": "[" + ",".join(repr(x) for x in (local_embed(query) if mode == "lexical" else embed_one(query, embedder))) + "]",  # keyword-only search stays offline
+        "embedder": embedder, "pool": s.pool, "tsq": tsq or "x", "rrfk": s.rrf_k,
         "wv": 0.0 if mode == "lexical" else 1.0,
         "wl": 0.0 if (mode == "vector" or not tsq) else 1.0,
         "limit": max(k * 3, s.pool) if use_rerank else k,

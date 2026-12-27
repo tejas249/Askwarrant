@@ -1,7 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiAdmin, handle } from "@/lib/api";
 import { updatePrivacy } from "@/lib/privacy";
+import { reindex } from "@/lib/reindex";
+
+export const maxDuration = 60;
 
 const Body = z.object({
   aiPolicy: z.enum(["any", "no_training", "local"]).optional(),
@@ -16,5 +19,8 @@ export async function PATCH(req: Request) {
   if ("error" in a) return a.error;
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
-  return handle(() => updatePrivacy(a.db, a.user, a.via, b.data));
+  const res = await handle(() => updatePrivacy(a.db, a.user, a.via, b.data));
+  // The AI setting decides who may index documents. Whatever doesn't fit in the time is left to the daily job.
+  if (res.ok && b.data.aiPolicy) after(() => reindex(a.db, { orgId: a.user.orgId, budgetMs: 40_000 }).catch((e) => console.error("[reindex]", e)));
+  return res;
 }

@@ -28,6 +28,7 @@ class RetrieveRequest(BaseModel):
     k: Optional[int] = Field(default=None, ge=1, le=50)
     mode: str = "hybrid"
     rerank: Optional[bool] = None
+    embedder: Optional[str] = Field(default=None, max_length=200)  # what the workspace's AI setting allows
 
 
 class Hit(BaseModel):
@@ -89,7 +90,7 @@ def make_app(dsn: Optional[str] = None) -> FastAPI:
         t0 = time.perf_counter()
         with app.state.pool.connection() as conn:
             hits = retrieve(conn, org_id=str(req.org_id), user_id=str(req.user_id), query=req.query,
-                            k=req.k, mode=req.mode, do_rerank=req.rerank)
+                            k=req.k, mode=req.mode, do_rerank=req.rerank, embedder=req.embedder)
         return {"hits": hits, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2)}
 
     return app

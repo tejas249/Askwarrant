@@ -38,22 +38,47 @@ def local_embed(text: str) -> List[float]:
     return [float(f"{x / norm:.6f}") + 0.0 for x in v]
 
 
-def _openai_embed(texts: List[str]) -> List[List[float]]:
-    key = os.environ.get("OPENAI_API_KEY")
+# (base url, model, key variable): keep in step with PRESETS in src/lib/embed.ts.
+PRESETS = {
+    "openai": ("https://api.openai.com/v1", "text-embedding-3-small", "OPENAI_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-embedding-2", "GEMINI_API_KEY"),
+}
+
+
+def _provider() -> str:
+    return os.environ.get("EMBED_PROVIDER") or ("openai" if os.environ.get("OPENAI_API_KEY") else "local")
+
+
+def _model(provider: str) -> str:
+    return os.environ.get("EMBED_MODEL") or PRESETS[provider][1]
+
+
+def embedder_id() -> str:
+    """What this service embeds with by default, as stored in chunks.embed_model."""
+    p = _provider()
+    return "local" if p == "local" else f"{p}:{_model(p)}"
+
+
+def _remote_embed(provider: str, texts: List[str]) -> List[List[float]]:
+    default_base, _, key_env = PRESETS[provider]
+    key = os.environ.get(key_env)
     if not key:
-        raise RuntimeError("EMBED_PROVIDER=openai requires OPENAI_API_KEY")
-    base = os.environ.get("EMBED_BASE_URL", "https://api.openai.com/v1")
+        raise RuntimeError(f"EMBED_PROVIDER={provider} requires {key_env}")
+    base = os.environ.get("EMBED_BASE_URL") or default_base
     r = httpx.post(
         f"{base}/embeddings",
         headers={"authorization": f"Bearer {key}"},
-        json={"model": os.environ.get("EMBED_MODEL", "text-embedding-3-small"), "input": texts, "dimensions": EMBED_DIM},
+        json={"model": _model(provider), "input": texts, "dimensions": EMBED_DIM},
         timeout=30,
     )
     r.raise_for_status()
-    data = sorted(r.json()["data"], key=lambda d: d["index"])
-    return [d["embedding"] for d in data]
+    data = r.json()["data"]
+    return [d["embedding"] for _, d in sorted(enumerate(data), key=lambda x: x[1].get("index", x[0]))]
 
 
-def embed_one(text: str) -> List[float]:
-    provider = os.environ.get("EMBED_PROVIDER") or ("openai" if os.environ.get("OPENAI_API_KEY") else "local")
-    return _openai_embed([text])[0] if provider == "openai" else local_embed(text)
+def embed_one(text: str, embedder: str) -> List[float]:
+    if embedder == "local":
+        return local_embed(text)
+    if embedder != embedder_id():
+        raise ValueError(f"this service embeds with {embedder_id()}, not {embedder}: give it the app's EMBED_* settings")
+    return _remote_embed(_provider(), [text])[0]

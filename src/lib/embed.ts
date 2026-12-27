@@ -12,7 +12,7 @@ function fnv(s: string, seed = 2166136261): number {
 /**
  * Offline embedder: signed feature hashing of stemmed unigrams + bigrams, sublinear tf, L2-normalised.
  * It captures lexical overlap, not semantics. It exists so dev, tests and CI need no API key and
- * produce deterministic numbers. Production should set EMBED_PROVIDER=openai.
+ * produce deterministic numbers. Set EMBED_PROVIDER=gemini or openai to search by meaning.
  */
 export function localEmbed(text: string): number[] {
   const terms = contentTerms(text);
@@ -31,31 +31,60 @@ export function localEmbed(text: string): number[] {
   return v.map((x) => Number((x / norm).toFixed(6)));
 }
 
-async function openaiEmbed(texts: string[]): Promise<number[][]> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error("EMBED_PROVIDER=openai requires OPENAI_API_KEY");
+const PRESETS = {
+  openai: { url: "https://api.openai.com/v1", model: "text-embedding-3-small", keyEnv: "OPENAI_API_KEY" },
+  // Same key as Gemini answers. On the free tier Google may use the text, so stricter workspaces don't get it.
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-embedding-2", keyEnv: "GEMINI_API_KEY" },
+} as const;
+type Remote = keyof typeof PRESETS;
+const remote = (): Remote | null => (config.embedProvider === "local" ? null : config.embedProvider);
+const urlOf = (p: Remote) => (process.env.EMBED_BASE_URL || PRESETS[p].url).replace(/\/$/, "");
+const modelOf = (p: Remote) => process.env.EMBED_MODEL || PRESETS[p].model;
+
+async function remoteEmbed(p: Remote, texts: string[]): Promise<number[][]> {
+  const key = process.env[PRESETS[p].keyEnv];
+  if (!key) throw new Error(`EMBED_PROVIDER=${p} requires ${PRESETS[p].keyEnv}`);
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += 96) {
-    const res = await fetch(`${config.embedBaseUrl}/embeddings`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model: config.embedModel, input: texts.slice(i, i + 96), dimensions: EMBED_DIM }),
-    });
-    if (!res.ok) throw new Error(`embeddings ${res.status}: ${await res.text()}`);
-    const json = (await res.json()) as { data: { embedding: number[]; index: number }[] };
-    json.data.sort((a, b) => a.index - b.index).forEach((d) => out.push(d.embedding));
+    const batch = texts.slice(i, i + 96);
+    let res!: Response;
+    // Free tiers limit requests per minute, so a short wait usually clears it.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      res = await fetch(`${urlOf(p)}/embeddings`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model: modelOf(p), input: batch, dimensions: EMBED_DIM }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (res.status !== 429 && res.status < 500) break;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+    if (!res.ok) throw new Error(`embeddings ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const json = (await res.json()) as { data: { embedding: number[]; index?: number }[] };
+    if (json.data?.length !== batch.length) throw new Error("embeddings: unexpected number of results");
+    json.data.map((d, n) => ({ e: d.embedding, n: d.index ?? n })).sort((a, b) => a.n - b.n).forEach((d) => out.push(d.e));
   }
   return out;
 }
 
-const OPENAI_URL = "https://api.openai.com/v1";
-/** Who receives text to index it for search. */
-export const embedService = (): AiService =>
-  config.embedProvider === "openai" ? describeService("openai", config.embedBaseUrl, OPENAI_URL) : BUILT_IN;
+/** Who receives text to index it for search, when a workspace allows it. */
+export const embedService = (): AiService => {
+  const p = remote();
+  return p ? describeService(p, urlOf(p), PRESETS[p].url) : BUILT_IN;
+};
 export const embedAllowed = (policy: AiPolicy) => allows(policy, embedService());
 
-export async function embed(texts: string[]): Promise<number[][]> {
-  if (!texts.length) return [];
-  return config.embedProvider === "openai" ? openaiEmbed(texts) : texts.map(localEmbed);
+export interface Embedder {
+  /** Stored with each vector: "local", or "provider:model". */
+  id: string;
+  embed(texts: string[]): Promise<number[][]>;
 }
-export const embedOne = async (t: string) => (await embed([t]))[0];
+const LOCAL: Embedder = { id: "local", embed: async (texts) => texts.map(localEmbed) };
+/** The embedder for a workspace: the configured service if its AI setting allows that, or else the built-in one. */
+export function embedderFor(policy: AiPolicy): Embedder {
+  const p = remote();
+  if (!p || !embedAllowed(policy)) return LOCAL;
+  return { id: `${p}:${modelOf(p)}`, embed: async (texts) => (texts.length ? remoteEmbed(p, texts) : []) };
+}
+export const embed = (texts: string[], policy: AiPolicy = "any") => embedderFor(policy).embed(texts);
+export const embedOne = async (t: string, policy: AiPolicy = "any") => (await embed([t], policy))[0];

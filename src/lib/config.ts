@@ -27,9 +27,7 @@ export const config = {
   get answerModel() { return process.env.ANSWER_MODEL || "claude-sonnet-5-5"; },
   get priceIn() { return num(process.env.PRICE_IN_PER_MTOK, 3); },
   get priceOut() { return num(process.env.PRICE_OUT_PER_MTOK, 15); },
-  get embedProvider() { return (process.env.EMBED_PROVIDER || (process.env.OPENAI_API_KEY ? "openai" : "local")) as "local" | "openai"; },
-  get embedModel() { return process.env.EMBED_MODEL || "text-embedding-3-small"; },
-  get embedBaseUrl() { return process.env.EMBED_BASE_URL || "https://api.openai.com/v1"; },
+  get embedProvider() { return (process.env.EMBED_PROVIDER || (process.env.OPENAI_API_KEY ? "openai" : "local")) as "local" | "openai" | "gemini"; },
   get rerank() { return process.env.RERANK === "1"; },
   // Chunking (tuned via `npm run eval`; see README "What failed").
   get chunkMaxChars() { return num(process.env.CHUNK_MAX_CHARS, 900); },

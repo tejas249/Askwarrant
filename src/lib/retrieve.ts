@@ -1,7 +1,8 @@
 import type { Db } from "./db";
 import { vec } from "./db";
 import { config } from "./config";
-import { embedOne, localEmbed } from "./embed";
+import { embedderFor, localEmbed } from "./embed";
+import type { AiPolicy } from "./ai-policy";
 import { contentTerms, stem, STOPWORDS, tokenize } from "./text";
 
 export interface Hit {
@@ -12,7 +13,7 @@ export interface Hit {
   vecRank: number | null; lexRank: number | null;
 }
 export type Mode = "hybrid" | "vector" | "lexical";
-export interface RetrieveOpts { orgId: string; userId: string; query: string; k?: number; mode?: Mode; rerank?: boolean }
+export interface RetrieveOpts { orgId: string; userId: string; query: string; k?: number; mode?: Mode; rerank?: boolean; policy?: AiPolicy }
 
 /**
  * The permission rule, as SQL. This is the only definition of "can read" in the codebase:
@@ -47,7 +48,7 @@ async function retrieveRemote(o: RetrieveOpts): Promise<Hit[]> {
   const res = await fetch(`${config.retrievalUrl}/retrieve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-service-token": config.serviceToken },
-    body: JSON.stringify({ org_id: o.orgId, user_id: o.userId, query: o.query, k: o.k, mode: o.mode, rerank: o.rerank }),
+    body: JSON.stringify({ org_id: o.orgId, user_id: o.userId, query: o.query, k: o.k, mode: o.mode, rerank: o.rerank, embedder: embedderFor(o.policy ?? "any").id }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`retrieval service ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -59,9 +60,16 @@ export async function retrieveSql(db: Db, o: RetrieveOpts): Promise<Hit[]> {
   const mode = o.mode ?? "hybrid";
   const pool = config.candidatePool;
   // Keyword-only search must not send the question to an embedding service.
-  const qvec = vec(mode === "lexical" ? localEmbed(o.query) : await embedOne(o.query));
+  const embedder = embedderFor(o.policy ?? "any");
+  // If the embedding service is down, keywords alone still find most things.
+  const remoteVec = mode === "lexical" ? null : await embedder.embed([o.query]).catch((e) => {
+    if (mode === "vector" || !lexicalQuery(o.query)) throw e;
+    console.warn("[search] falling back to keywords:", e instanceof Error ? e.message : e);
+    return null;
+  });
+  const qvec = vec(remoteVec?.[0] ?? localEmbed(o.query));
   const tsq = lexicalQuery(o.query);
-  const wv = mode === "lexical" ? 0 : 1;
+  const wv = remoteVec ? 1 : 0;
   const wl = mode === "vector" || !tsq ? 0 : 1;
   const rrfK = config.rrfK;
 
@@ -70,7 +78,7 @@ export async function retrieveSql(db: Db, o: RetrieveOpts): Promise<Hit[]> {
   const sql = `
     WITH readable AS (${READABLE_DOCS_SQL}),
     cand AS (
-      SELECT c.id, c.embedding, c.tsv, d.title AS t, c.ord AS o
+      SELECT c.id, c.embedding, c.embed_model, c.tsv, d.title AS t, c.ord AS o
       FROM chunks c
       JOIN readable r ON r.id = c.doc_id
       JOIN documents d ON d.id = c.doc_id AND c.doc_version = d.version
@@ -78,7 +86,7 @@ export async function retrieveSql(db: Db, o: RetrieveOpts): Promise<Hit[]> {
     ),
     vec AS (
       SELECT id, row_number() OVER (ORDER BY embedding <=> $3::vector, t, o) AS rnk
-      FROM cand ORDER BY embedding <=> $3::vector, t, o LIMIT $4
+      FROM cand WHERE embed_model = $10 ORDER BY embedding <=> $3::vector, t, o LIMIT $4
     ),
     lex AS (
       SELECT id, row_number() OVER (ORDER BY ts_rank_cd(tsv, q) DESC, t, o) AS rnk
@@ -95,12 +103,12 @@ export async function retrieveSql(db: Db, o: RetrieveOpts): Promise<Hit[]> {
       ) u GROUP BY id HAVING SUM(w / ($7::float8 + rnk)) > 0
     )
     SELECT c.id AS chunk_id, c.doc_id, d.title, c.doc_version, c.heading, c.content, c.ord,
-           f.score, 1 - (c.embedding <=> $3::vector) AS similarity, f.vec_rank, f.lex_rank
+           f.score, CASE WHEN c.embed_model = $10 THEN 1 - (c.embedding <=> $3::vector) ELSE 0 END AS similarity, f.vec_rank, f.lex_rank
     FROM fused f JOIN chunks c ON c.id = f.id JOIN documents d ON d.id = c.doc_id
     ORDER BY f.score DESC, similarity DESC, d.title, c.ord
     LIMIT $9`;
   const poolSize = o.rerank ?? config.rerank ? Math.max(k * 3, pool) : k;
-  const rows = (await db.query(sql, [o.orgId, o.userId, qvec, pool, tsq || "x", wl, rrfK, wv, poolSize])).rows;
+  const rows = (await db.query(sql, [o.orgId, o.userId, qvec, pool, tsq || "x", wl, rrfK, wv, poolSize, embedder.id])).rows;
   let hits: Hit[] = rows.map((r: any) => ({
     chunkId: r.chunk_id, docId: r.doc_id, docTitle: r.title, docVersion: r.doc_version,
     heading: r.heading, content: r.content, ord: r.ord,

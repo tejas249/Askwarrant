@@ -220,3 +220,31 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS conversation_id uuid REFERENCES co
 -- What was searched for when a follow-up was rewritten to stand alone; null when the question was used as is.
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS search_query text;
 CREATE INDEX IF NOT EXISTS messages_conversation_idx ON messages(conversation_id, created_at);
+
+-- ── Search by meaning ──
+-- Which embedder made a passage's vector. Vectors from different ones can't be compared, so search only
+-- ranks by meaning the passages that match the question's embedder; keywords still find the rest.
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS embed_model text NOT NULL DEFAULT 'local';
+CREATE INDEX IF NOT EXISTS chunks_embed_model_idx ON chunks(org_id, embed_model);
+
+-- ── Document versions ──
+-- The text of each version, and the file it came from when there was one. Same readers as the document.
+CREATE TABLE IF NOT EXISTS doc_versions (
+  doc_id      uuid NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  version     int  NOT NULL,
+  source_type text NOT NULL,
+  markdown    text NOT NULL,
+  file_name   text,
+  mime        text,
+  file        bytea,
+  created_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (doc_id, version)
+);
+-- Word, web pages and spreadsheets-as-text joined PDF, Markdown and plain text.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'documents_source_type_check2') THEN
+    ALTER TABLE documents DROP CONSTRAINT IF EXISTS documents_source_type_check;
+    ALTER TABLE documents ADD CONSTRAINT documents_source_type_check2 CHECK (source_type IN ('markdown','pdf','text','docx','html','notion','slack','drive'));
+  END IF;
+END $$;

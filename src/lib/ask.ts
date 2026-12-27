@@ -5,7 +5,6 @@ import { costUsd, getLlm, IDK_TEXT } from "./llm";
 import { Trace } from "./trace";
 import { contentTerms } from "./text";
 import { isSupported } from "./gate";
-import { embedAllowed } from "./embed";
 import type { AiPolicy } from "./ai-policy";
 import { getPrivacy, logAccess } from "./privacy";
 import { standaloneQuestion, startConversation, type PastTurn } from "./conversations";
@@ -99,11 +98,9 @@ export async function* ask(db: Db, user: User, asked: string, opts: AskOpts = {}
     if (question !== asked) yield { type: "searched", query: question };
   }
   const tSearch = Date.now();
-  // If the server's search index uses a service this workspace rules out, search by keywords only.
-  const mode = embedAllowed(aiPolicy) ? opts.mode : "lexical";
 
   const hits = await trace.span("retrieve", () =>
-    retrieve(db, { orgId: user.orgId, userId: user.id, query: question, k: opts.k, mode, rerank: opts.rerank }), { question });
+    retrieve(db, { orgId: user.orgId, userId: user.id, query: question, k: opts.k, mode: opts.mode, policy: aiPolicy, rerank: opts.rerank }), { question });
   const retrievalMs = Date.now() - tSearch;
   const sources: Source[] = hits.map((h, i) => ({ n: i + 1, chunkId: h.chunkId, docId: h.docId, docTitle: h.docTitle, heading: h.heading, content: h.content }));
   yield { type: "sources", sources: opts.publicDemo ? sources : sources.map(({ content: _c, ...rest }) => rest) };
