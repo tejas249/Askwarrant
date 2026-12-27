@@ -1,6 +1,6 @@
 # Askwarrant
 
-A multi-tenant document assistant. Teams upload PDFs and Markdown, then ask questions. Answers stream back with `[1] [2]` citations that link to the exact source chunk, only draw on documents the asker is allowed to read, say "I don't know" when the sources don't contain the answer, and are scored by an eval suite that runs in CI.
+A multi-tenant document assistant. Teams upload documents (PDF, Word, Markdown, HTML, text) or import them from Notion, Slack and Google Drive, then ask questions and follow-ups. Answers stream back with `[1] [2]` citations that link to the exact source chunk, only draw on documents the asker is allowed to read, say "I don't know" when the sources don't contain the answer, and are scored by an eval suite that runs in CI.
 
 ## Quick start
 
@@ -12,10 +12,10 @@ npm run dev            # http://localhost:3000
 
 Sign in with `bob@acme.example` / `demo1234` (also `alice@` admin, `carol@` HR, `dave@` Sales, `erin@` Executives). Ask bob "What is the salary band for a Senior Engineer?" (refused), then sign in as carol and ask again (answered, cited).
 
-No API keys are needed. By default an offline extractive answerer and a local hashing embedder are used so everything runs and tests deterministically. For real answers set `ANTHROPIC_API_KEY` (and `OPENAI_API_KEY` for real embeddings) — see [`.env.example`](.env.example). For a real Postgres, `docker compose up -d` and set `DATABASE_URL`.
+No API keys are needed. By default an offline extractive answerer and a local hashing embedder are used so everything runs and tests deterministically. For real answers set `ANTHROPIC_API_KEY` (and `EMBED_PROVIDER=gemini` or `openai` to search by meaning) — see [`.env.example`](.env.example). For a real Postgres, `docker compose up -d` and set `DATABASE_URL`.
 
 ```bash
-npm test               # 57 tests (+ 37 pytest in retrieval-service/): permissions, freshness, chunking, citations, PDF, pg driver, LLM fallback, rate limits
+npm test               # vitest (+ 37 pytest in retrieval-service/)
 npm run eval           # 85-question golden set; exits non-zero on a threshold miss or regression
 npm run eval -- --llm=anthropic   # same, against the real model (this is what gates prompt changes)
 ```
@@ -76,14 +76,51 @@ A document's owner chooses who can read it, at upload (only them, or groups) or 
 - Uploading a new version never changes sharing. Admins can replace someone else's document only if they can read it.
 - Code: [`src/lib/sharing.ts`](src/lib/sharing.ts), tests in [`tests/sharing.test.ts`](tests/sharing.test.ts).
 
+## Documents, versions and uploads
+
+- Clicking a title opens the whole document, with the original file to download. The owner can also open and restore the last 10 versions; readers only ever see the current one, since an old version may hold text taken out on purpose.
+- Files (20 MB max) are sent in 3 MB parts, then read and indexed after the reply, so a host's request-size limit doesn't apply. An upload whose server stops is picked up again.
+- Scanned PDFs are read on the server with Tesseract, in English only: up to 30 pages or 40 seconds, and the document says if pages were left out.
+- Code: [`uploads.ts`](src/lib/uploads.ts), [`documents.ts`](src/lib/documents.ts), [`parse.ts`](src/lib/parse.ts).
+
+## Searching by meaning
+
+The built-in index matches words. Set `EMBED_PROVIDER=gemini` or `openai` to match meaning too, then run `npm run reindex` (the daily job also catches up). On the 15 hard questions in the golden set, the right passage was in the top five for 100% with Gemini, against 87% built in.
+
+This sends every document's text to that service. A workspace whose AI setting rules the service out keeps the built-in index. Each passage records which embedder made its vector, and vectors from different ones are never compared.
+
+## Importing from other apps
+
+`/documents/import` connects Notion, Slack (public channels the app is added to, last three months) or one Google Drive folder. Imports belong to whoever connected the app and are private unless they pick groups. They sync daily, or with **Sync now**; something deleted in the app is deleted here. Tokens are encrypted with a key derived from `AUTH_SECRET`, so changing that means connecting again. Drive needs the extra setup in [`.env.example`](.env.example).
+
+## API
+
+Create a key in Settings. It acts as you: same documents, same limits.
+
+| Request | Does |
+|---|---|
+| `POST /api/v1/ask` `{question, conversation_id?}` | answers with its cited sources |
+| `GET /api/v1/documents` | lists what you can read |
+| `POST /api/v1/documents` (multipart `file`, `title?`) | adds a document, or a new version if the title is yours |
+| `GET` / `DELETE /api/v1/documents/:id` | reads the text / deletes your own |
+
+## Deploying
+
+- **Vercel:** set `DATABASE_URL` (Postgres with pgvector), `AUTH_SECRET`, `APP_URL` and `CRON_SECRET`. `vercel.json` runs `/api/cron/daily` at 03:00 UTC: deletes expired data, resumes uploads, re-indexes and syncs imports. Give preview deployments their own database; the schema is applied when the app starts, so a preview sharing the live one changes it.
+- **Your own server:** `docker build -t askwarrant .`, then run it with the same variables and schedule `npm run daily`.
+- `/api/health` returns 200 when the database answers.
+- Schema changes only ever add, so the previous release keeps working while a new one rolls out.
+- **Billing** is off until the three `STRIPE_*` values are set. Then free workspaces are limited to `FREE_MAX_PEOPLE` and `FREE_MAX_DOCUMENTS`.
+
 ## Privacy and data control
 
 `/privacy` ("Where your data goes") is public and built from the running configuration and the workspace's settings, so it can't drift from them. Everyone's settings are at `/settings`; only admins can change the workspace ones.
 
 - **Which AI may write answers:** any configured, only providers that don't train on the data, or only local ones. A ruled-out provider is never tried, even as a fallback; if none is left, the built-in answerer quotes the documents. What each provider does with text is recorded, with links to its terms, in `src/lib/ai-policy.ts`. Unknown counts as "may train".
-- **Own data:** anyone can download their data as JSON or delete their question history.
-- **Automatic deletion:** 30 or 90 days, checked hourly while the app is in use. If it may sit idle, also schedule `npm run purge` daily.
+- **Own data:** anyone can download their data as JSON delete their question history, or delete their account.
+- **Automatic deletion:** 30 or 90 days, checked hourly while the app is in use. If it may sit idle, also schedule `npm run daily`.
 - **Question review:** off by default, so admins see totals only. When it's on, people are told on the Ask page, and earlier questions stay hidden.
+- **Activity log:** admins see changes to people, groups, settings and connections for a year (`/admin/log`).
 - **Access log:** a document's owner can see who got an answer citing it or opened a passage.
 - **Admins must use Google or Microsoft:** applies to existing password sessions too. If SSO later breaks and admins are locked out: `UPDATE orgs SET admins_require_sso=false WHERE id='...'`.
 - **Headers:** a content security policy, HSTS, no framing, no MIME sniffing (`next.config.mjs`).
@@ -173,7 +210,7 @@ tests/          vitest suites
 | Piece | State |
 |---|---|
 | Orgs, users, groups, sign-in (password + signed cookie) | done; sign-up by email, Google or Microsoft |
-| PDF + Markdown ingest, chunk, embed, store | done |
+| PDF, Word, HTML, Markdown and text ingest, chunk, embed, store | done |
 | Hybrid retrieval + RRF, optional rerank | done (rerank is lexical, not a cross-encoder) |
 | Streaming answers, citations, verification, "I don't know" | done |
 | Admin: cost, latency, 👍/👎 | done |
@@ -181,5 +218,7 @@ tests/          vitest suites
 | Langfuse tracing | implemented over the ingestion API, **untested against a live Langfuse project**; one wrong answer debugged with the local explain tool, not Langfuse |
 | Permissions in SQL + injection document | done; injection only meaningful with a real model |
 | FastAPI retrieval service + pytest | done: `retrieval-service/`, 37 pytest tests, opt-in via `RETRIEVAL_SERVICE_URL`; the in-process path remains the default |
-| Live demo, 2-minute video | **not started**; also needs a real Postgres (PGlite's file store won't survive serverless) |
+| Notion, Slack, Google Drive, Stripe | done, **tested only against pretend servers**, not real accounts |
+| Docker image | written, **not built or run yet** |
+| Live demo, 2-minute video | live at askwarrant.vercel.app; video not started |
 | Cost numbers | estimates from `PRICE_*_PER_MTOK` env defaults; check current pricing |
